@@ -124,14 +124,14 @@ def score_candidate(req_title, req_artist, req_duration_s, cand_title, cand_arti
         if re.search(rf'\b{re.escape(cbad)}\b', raw_haystack) and not re.search(rf'\b{re.escape(cbad)}\b', req_title_low):
             return -999, False, f"reject:{cbad}"
 
-    # Duration gate
+    # Duration gate (hard reject previews/loops/extreme mismatches; soft-penalize moderate diffs)
     cand_dur = float(cand_duration_s or 0.0)
     req_dur = float(req_duration_s or 0.0)
     if cand_dur > 0 and (cand_dur < 90.0 or cand_dur > 720.0):
         return -999, False, f"duration_out_of_range:{cand_dur:.0f}s"
     if req_dur > 0 and cand_dur > 0:
         diff = abs(cand_dur - req_dur)
-        if diff > 25.0:
+        if diff > 60.0:
             return -999, False, f"duration_mismatch:{diff:.0f}s"
 
     # Strip noise suffixes before title comparison
@@ -174,13 +174,15 @@ def score_candidate(req_title, req_artist, req_duration_s, cand_title, cand_arti
     else:
         pts -= 30
 
-    # Duration proximity bonus
+    # Duration proximity bonus / moderate penalty
     if req_dur > 0 and cand_dur > 0:
         diff = abs(cand_dur - req_dur)
         if diff <= 5.0:
             pts += 20
         elif diff <= 12.0:
             pts += 10
+        elif diff > 25.0:
+            pts -= 15
 
     # Official source bonuses (checked against raw metadata before suffix strip)
     if re.search(r'-\s*topic$', raw_channel_low.strip()):
@@ -358,7 +360,7 @@ def resolve_ytdlp_direct_url(winner_url, extra_args=None, cookies_path=""):
         cmd += ["--cookies", cookies_path]
     cmd.append(winner_url)
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='ignore', timeout=25)
+        res = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='ignore', timeout=15)
         for line in (res.stdout or "").splitlines():
             u = line.strip()
             if u.startswith("http"):
@@ -400,7 +402,7 @@ def resolve_stream_info(title, artist, duration_s=0.0):
             STREAM_CACHE[key] = entry
         return entry
 
-    # Fast Path 2: YouTube ytsearch5 scored -> direct audio stream URL (-g)
+    # Fast Path 2: YouTube ytsearch5 (--flat-playlist = ~2.4s) -> direct stream URL (-g)
     cookies_path = os.environ.get("YTDLP_COOKIES_FILE", "").strip()
     if not cookies_path:
         default_cookies = os.path.join(BASE_DIR, "cookies.txt")
@@ -413,12 +415,12 @@ def resolve_stream_info(title, artist, duration_s=0.0):
         ["--js-runtimes", "node,deno"],
         ["--js-runtimes", "node,deno", "--extractor-args", "youtube:player_client=visionos,android,tv_embedded"]
     ]
-    for profile in yt_profiles:
-        winner = search_and_pick_best_ytdlp(
-            f"ytsearch5:{yt_query}", title, artist, duration_s,
-            extra_args=profile, cookies_path=active_cookies
-        )
-        if winner:
+    winner = search_and_pick_best_ytdlp(
+        f"ytsearch5:{yt_query}", title, artist, duration_s,
+        extra_args=None, cookies_path=active_cookies
+    )
+    if winner:
+        for profile in yt_profiles:
             direct = resolve_ytdlp_direct_url(winner, extra_args=profile, cookies_path=active_cookies)
             if direct:
                 ctype = "audio/webm" if "mime=audio%2Fwebm" in direct or "audio/webm" in direct else "audio/mp4"
@@ -433,6 +435,27 @@ def resolve_stream_info(title, artist, duration_s=0.0):
                 with FILE_LOCK:
                     STREAM_CACHE[key] = entry
                 return entry
+
+    # Fast Path 3: SoundCloud scsearch5 (--flat-playlist = ~4s) -> direct stream URL (-g)
+    sc_query = f"{clean_track_title(title)} {artist}".strip()
+    sc_winner = search_and_pick_best_ytdlp(
+        f"scsearch5:{sc_query}", title, artist, duration_s
+    )
+    if sc_winner:
+        sc_direct = resolve_ytdlp_direct_url(sc_winner)
+        if sc_direct:
+            ctype = "audio/mpeg" if ".mp3" in sc_direct else "audio/mp4"
+            entry = {
+                "type": "remote",
+                "url": sc_direct,
+                "content_type": ctype,
+                "headers": {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
+                "source": "soundcloud_stream",
+                "expires_at": now + STREAM_CACHE_TTL
+            }
+            with FILE_LOCK:
+                STREAM_CACHE[key] = entry
+            return entry
 
     return None
 
@@ -556,7 +579,7 @@ def search_and_pick_best_ytdlp(search_spec, title, artist, duration_s, extra_arg
     scores each with score_candidate(), and returns the best candidate URL if score >= 50
     and artist matches. Otherwise returns None.
     """
-    cmd = ["yt-dlp", "--no-warnings", "--dump-json", "--skip-download", "--no-playlist"]
+    cmd = ["yt-dlp", "--no-warnings", "--flat-playlist", "--dump-json", "--skip-download", "--no-playlist"]
     if extra_args:
         cmd += list(extra_args)
     if cookies_path and os.path.exists(cookies_path):
@@ -564,7 +587,7 @@ def search_and_pick_best_ytdlp(search_spec, title, artist, duration_s, extra_arg
     cmd.append(search_spec)
 
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='ignore', timeout=40)
+        res = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='ignore', timeout=12)
     except Exception as e:
         print(f"--> [yt-dlp search] Error: {e}")
         return None

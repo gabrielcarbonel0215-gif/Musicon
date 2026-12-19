@@ -1817,18 +1817,18 @@
       }
 
       .view-section {
-        padding: 4px 18px calc(var(--mobile-nav-h) + var(--player-h) + 34px + env(safe-area-inset-bottom, 0px));
-        gap: 24px;
+        padding: 4px 18px calc(var(--mobile-nav-h) + var(--player-h) + 26px + env(safe-area-inset-bottom, 0px));
+        gap: 18px;
       }
 
       /* Editorial Apple-style compact hero banner */
       .hero-banner {
-        padding: 18px 18px 16px;
-        gap: 8px;
-        border-radius: 20px;
+        padding: 14px 16px;
+        gap: 6px;
+        border-radius: 18px;
         background: linear-gradient(135deg, #c9e2ff 0%, #e4f0ff 55%, #f4f9ff 100%);
         border: 1px solid rgba(255, 255, 255, 0.9);
-        box-shadow: 0 10px 28px rgba(72, 127, 214, 0.14);
+        box-shadow: 0 8px 22px rgba(72, 127, 214, 0.12);
       }
 
       .hero-eyebrow,
@@ -2169,29 +2169,135 @@
         color: var(--accent);
       }
 
-      /* Apple Music Sheet Now Playing */
+      /* Apple Music Sheet Now Playing — STRICTLY SINGLE VIEWPORT (zero scroll) */
       #modal-song-detail {
-        padding: max(12px, env(safe-area-inset-top, 12px)) 20px max(16px, env(safe-area-inset-bottom, 16px));
+        height: 100dvh;
+        max-height: 100dvh;
+        overflow: hidden;
+        padding: max(8px, env(safe-area-inset-top, 8px)) 18px max(8px, env(safe-area-inset-bottom, 8px));
+      }
+
+      .detail-inner {
+        height: 100%;
+        min-height: 0;
+        gap: clamp(4px, 1dvh, 10px);
+        justify-content: space-between;
       }
 
       .sheet-grabber {
         display: block;
         width: 38px;
-        height: 4.5px;
+        height: 4px;
         border-radius: 999px;
         background: rgba(47, 87, 133, 0.25);
-        margin: 0 auto 6px;
+        margin: 0 auto 2px;
+        flex-shrink: 0;
+      }
+
+      .detail-header {
+        flex-shrink: 0;
+      }
+
+      .circle-glass-btn {
+        width: 36px;
+        height: 36px;
+      }
+
+      .detail-cover-stage {
+        padding-top: 4px;
+        flex: 1 1 auto;
+        min-height: 0;
+        align-items: center;
       }
 
       #detail-cover-card {
-        width: min(260px, 68vw);
-        height: min(260px, 68vw);
-        border-radius: 24px;
+        width: clamp(148px, min(28dvh, 62vw), 236px);
+        height: clamp(148px, min(28dvh, 62vw), 236px);
+        border-radius: 22px;
         transition: transform 0.35s var(--ease);
+      }
+
+      .detail-peek-img {
+        top: -18px;
+        left: -16px;
+        width: clamp(72px, 10.5dvh, 96px);
       }
 
       #detail-cover-card.is-paused {
         transform: scale(0.92);
+      }
+
+      .detail-meta-block {
+        flex-shrink: 0;
+      }
+
+      #detail-title {
+        font-size: clamp(17px, 2.5dvh, 21px);
+      }
+
+      #detail-artist {
+        font-size: 13px;
+      }
+
+      #detail-meta {
+        font-size: 11px;
+      }
+
+      #detail-download-status {
+        min-height: 14px;
+        margin-top: 2px;
+      }
+
+      .detail-scrubber-wrap {
+        flex-shrink: 0;
+      }
+
+      .detail-times {
+        margin-top: 4px;
+      }
+
+      .detail-controls {
+        flex-shrink: 0;
+        gap: 12px;
+      }
+
+      .detail-ctrl-btn {
+        width: 40px;
+        height: 40px;
+      }
+
+      .detail-play-btn {
+        width: 54px;
+        height: 54px;
+      }
+
+      .detail-next-box {
+        flex-shrink: 0;
+        padding: 7px 10px;
+      }
+
+      .detail-next-label {
+        font-size: 11px;
+        margin-bottom: 4px;
+      }
+
+      #detail-next-card {
+        padding: 5px 8px;
+      }
+
+      #detail-next-cover {
+        width: 34px;
+        height: 34px;
+      }
+
+      #detail-cinnamoroll-container {
+        flex-shrink: 0;
+        min-height: 68px;
+        max-height: clamp(72px, 13dvh, 108px);
+      }
+
+      #cinnamoroll-active-frame {
+        height: clamp(66px, 12.2dvh, 102px);
       }
 
       #toast-container {
@@ -4642,6 +4748,7 @@
         const res = await fetch(`${SERVER_URL}/api/resolve_stream`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(18000),
           body: JSON.stringify({
             title: track.title,
             artist: track.artist,
@@ -4692,8 +4799,11 @@
         isStreamLoading = false;
         isPlaying = false;
         updatePlayButtonsState();
-        detailDownloadStatus.textContent = 'No se pudo conectar al servidor';
-        showToast('Error al conectar con el servidor', 'error');
+        const isTimeout = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
+        const msg = isTimeout ? 'Tiempo agotado, intenta otra pista' : 'No se pudo conectar al servidor';
+        detailDownloadStatus.textContent = msg;
+        showToast(msg, 'error');
+        setTimeout(() => { if (reqId === currentPlayRequestId) detailDownloadStatus.textContent = ''; }, 3000);
       }
     }
 
@@ -5373,7 +5483,7 @@
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=14').then(reg => reg.update()).catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=15').then(reg => reg.update()).catch(() => {});
       });
       navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload());
     }
