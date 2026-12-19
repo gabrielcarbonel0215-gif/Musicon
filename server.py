@@ -27,6 +27,8 @@ METADATA_FILE = os.path.join(BASE_DIR, "songs_metadata.json")
 FILE_LOCK = threading.Lock()
 WISHLIST_WORKER_LOCK = threading.Lock()
 WORKER_EVENT = threading.Event()
+STREAM_CACHE = {}
+STREAM_CACHE_TTL = 40 * 60  # 40 minutes
 HEALER_STATUS = {
     "state": "idle",
     "checked": 0,
@@ -269,6 +271,171 @@ def decrypt_saavn_url(enc_b64):
     except Exception as e:
         print(f"Error descifrando Saavn URL: {e}")
         return None
+
+def make_stream_cache_key(title, artist):
+    t = " ".join(tokenize_clean(title or ""))
+    a = " ".join(tokenize_clean(re.split(r'[&,;/]|feat\.?|ft\.?', artist or "")[0]))
+    return f"{t}|{a}"
+
+def find_existing_local_song(title, artist):
+    if not title or title == 'cancion' or not artist or artist == 'artista':
+        return None
+    safe_title = sanitize_filename(title)
+    safe_artist = sanitize_filename(artist)
+    target_m4a = os.path.join(SONGS_DIR, f"{safe_title}_{safe_artist}.m4a")
+    if os.path.exists(target_m4a) and is_valid_full_song(target_m4a):
+        return target_m4a
+
+    req_t_tokens = set(tokenize_clean(title))
+    req_a_tokens = set(tokenize_clean(re.split(r'[&,;/]|feat\.?|ft\.?', artist)[0]))
+    if not req_t_tokens or not req_a_tokens:
+        return None
+    for f in os.listdir(SONGS_DIR):
+        if f.endswith('.m4a') or f.endswith('.mp3'):
+            cand = os.path.join(SONGS_DIR, f)
+            f_tokens = set(tokenize_clean(f.rsplit('.', 1)[0].replace('_', ' ')))
+            if req_t_tokens.issubset(f_tokens) and req_a_tokens.issubset(f_tokens):
+                if is_valid_full_song(cand):
+                    return cand
+    return None
+
+def resolve_saavn_stream_url(title, artist, duration_s=0.0):
+    """Returns (stream_url, art_url, content_type, headers) or (None, None, None, None) without downloading."""
+    if not title or title == 'cancion' or not artist or artist == 'artista':
+        return None, None, None, None
+    c_title = clean_track_title(title)
+    primary_artist = re.split(r'[&,;/]|feat\.?|ft\.?', artist)[0].strip()
+    candidates = []
+    for rc in [f"{c_title} {primary_artist}".strip(), f"{title} {artist}".strip(), strip_accents(f"{c_title} {primary_artist}").strip()]:
+        if rc and rc not in candidates:
+            candidates.append(rc)
+
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        'X-Forwarded-For': '49.36.128.1',
+        'CF-IPCountry': 'IN'
+    }
+
+    for term in candidates[:2]:
+        api_url = f"https://www.jiosaavn.com/api.php?__call=search.getResults&q={urllib.parse.quote(term)}&_format=json&_marker=0&api_version=4&ctx=web6dot0&p=1&n=8"
+        try:
+            req = urllib.request.Request(api_url, headers=headers)
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                data = json.loads(resp.read().decode('utf-8', errors='ignore'))
+                results = data.get('results', [])
+                scored = []
+                for item in results:
+                    more_info = item.get('more_info') or {}
+                    artist_map = more_info.get('artistMap') or {}
+                    prim_names = " ".join((a.get('name') or '') for a in artist_map.get('primary_artists', []))
+                    cand_artist = " ".join([item.get('subtitle') or '', prim_names, more_info.get('singers') or '']).strip()
+                    cand_dur = parse_duration_seconds(more_info.get('duration'))
+                    pts, artist_ok, _ = score_candidate(title, artist, duration_s, item.get('title') or '', cand_artist, '', cand_dur)
+                    if artist_ok and pts >= 50:
+                        scored.append((pts, item))
+                scored.sort(key=lambda x: x[0], reverse=True)
+                for pts, item in scored:
+                    enc = item.get('more_info', {}).get('encrypted_media_url')
+                    if not enc:
+                        continue
+                    dec = decrypt_saavn_url(enc)
+                    if not dec:
+                        continue
+                    stream_url = dec.replace('_96.mp4', '_160.mp4')
+                    art_url = (item.get('image') or '').replace('150x150', '500x500')
+                    print(f"--> [Stream Tier 1] JioSaavn hit (score={pts}): {item.get('title')} - {item.get('subtitle')}")
+                    return stream_url, art_url, 'audio/mp4', headers
+        except Exception as e:
+            print(f"--> [Stream Tier 1] Error '{term}': {e}")
+    return None, None, None, None
+
+def resolve_ytdlp_direct_url(winner_url, extra_args=None, cookies_path=""):
+    """Resolves a direct playable audio URL from yt-dlp without downloading the file."""
+    cmd = ["yt-dlp", "--no-warnings", "--no-playlist", "-f", "bestaudio[ext=m4a]/bestaudio[acodec*=aac]/bestaudio", "-g"]
+    if extra_args:
+        cmd += list(extra_args)
+    if cookies_path and os.path.exists(cookies_path):
+        cmd += ["--cookies", cookies_path]
+    cmd.append(winner_url)
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='ignore', timeout=25)
+        for line in (res.stdout or "").splitlines():
+            u = line.strip()
+            if u.startswith("http"):
+                return u
+    except Exception as e:
+        print(f"--> [Stream yt-dlp -g] Error: {e}")
+    return None
+
+def resolve_stream_info(title, artist, duration_s=0.0):
+    """
+    Fast streaming-first resolver. Returns dict with either:
+      - {"type": "local", "file_path": ..., "filename": ...}
+      - {"type": "remote", "url": ..., "content_type": ..., "headers": ..., "source": ...}
+    Or None if no verified match passes score_candidate (>= 50 + artist match).
+    """
+    local = find_existing_local_song(title, artist)
+    if local:
+        return {"type": "local", "file_path": local, "filename": os.path.basename(local), "source": "local"}
+
+    key = make_stream_cache_key(title, artist)
+    now = time.time()
+    with FILE_LOCK:
+        cached = STREAM_CACHE.get(key)
+        if cached and cached.get("expires_at", 0) > now:
+            return cached
+
+    # Fast Path 1: JioSaavn direct CDN URL (no full download)
+    s_url, _, s_ctype, s_headers = resolve_saavn_stream_url(title, artist, duration_s)
+    if s_url:
+        entry = {
+            "type": "remote",
+            "url": s_url,
+            "content_type": s_ctype or "audio/mp4",
+            "headers": s_headers or {"User-Agent": "Mozilla/5.0"},
+            "source": "jiosaavn_stream",
+            "expires_at": now + STREAM_CACHE_TTL
+        }
+        with FILE_LOCK:
+            STREAM_CACHE[key] = entry
+        return entry
+
+    # Fast Path 2: YouTube ytsearch5 scored -> direct audio stream URL (-g)
+    cookies_path = os.environ.get("YTDLP_COOKIES_FILE", "").strip()
+    if not cookies_path:
+        default_cookies = os.path.join(BASE_DIR, "cookies.txt")
+        if os.path.exists(default_cookies):
+            cookies_path = default_cookies
+    active_cookies = cookies_path if (cookies_path and os.path.exists(cookies_path)) else ""
+
+    yt_query = f"{clean_track_title(title)} {artist} official audio".strip()
+    yt_profiles = [
+        ["--js-runtimes", "node,deno"],
+        ["--js-runtimes", "node,deno", "--extractor-args", "youtube:player_client=visionos,android,tv_embedded"]
+    ]
+    for profile in yt_profiles:
+        winner = search_and_pick_best_ytdlp(
+            f"ytsearch5:{yt_query}", title, artist, duration_s,
+            extra_args=profile, cookies_path=active_cookies
+        )
+        if winner:
+            direct = resolve_ytdlp_direct_url(winner, extra_args=profile, cookies_path=active_cookies)
+            if direct:
+                ctype = "audio/webm" if "mime=audio%2Fwebm" in direct or "audio/webm" in direct else "audio/mp4"
+                entry = {
+                    "type": "remote",
+                    "url": direct,
+                    "content_type": ctype,
+                    "headers": {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
+                    "source": "youtube_stream",
+                    "expires_at": now + STREAM_CACHE_TTL
+                }
+                with FILE_LOCK:
+                    STREAM_CACHE[key] = entry
+                return entry
+
+    return None
+
 
 def resolve_via_cloud_cdn(query, title, artist, target_m4a, duration_s=0.0):
     """
@@ -1097,6 +1264,100 @@ class MusicHandler(http.server.SimpleHTTPRequestHandler):
             self.send_json({"status": "success", "count": len(items), "songs": items})
             return
 
+        if path == '/api/stream':
+            qs = urllib.parse.parse_qs(parsed.query)
+            title = (qs.get('title', [''])[0] or '').strip()
+            artist = (qs.get('artist', [''])[0] or '').strip()
+            dur_s = parse_duration_seconds(qs.get('duration_s', ['0'])[0])
+            if not title:
+                self.send_json({"status": "error", "message": "Falta el título"}, status=400)
+                return
+
+            info = resolve_stream_info(title, artist, dur_s)
+            if not info:
+                self.send_json({
+                    "status": "error",
+                    "code": "no_exact_match",
+                    "message": "No se encontró el audio exacto"
+                }, status=404)
+                return
+
+            if info.get("type") == "local":
+                filepath = info["file_path"]
+                filename = info["filename"]
+                filesize = os.path.getsize(filepath)
+                range_header = self.headers.get('Range')
+                if range_header:
+                    m = re.match(r'bytes=(\d+)-(\d*)', range_header)
+                    if m:
+                        start = int(m.group(1))
+                        end = int(m.group(2)) if m.group(2) else filesize - 1
+                        length = end - start + 1
+                        self.send_response(206)
+                        self.send_header('Content-Type', 'audio/mp4')
+                        self.send_header('Content-Range', f'bytes {start}-{end}/{filesize}')
+                        self.send_header('Content-Length', str(length))
+                        self.send_header('Accept-Ranges', 'bytes')
+                        self.send_header('Access-Control-Allow-Origin', '*')
+                        self.end_headers()
+                        try:
+                            with open(filepath, 'rb') as f:
+                                f.seek(start)
+                                self.wfile.write(f.read(length))
+                        except (ConnectionResetError, BrokenPipeError):
+                            pass
+                        return
+                self.send_response(200)
+                self.send_header('Content-Type', 'audio/mp4')
+                self.send_header('Content-Length', str(filesize))
+                self.send_header('Accept-Ranges', 'bytes')
+                self.send_header('Access-Control-Allow-Origin', '*')
+                self.end_headers()
+                try:
+                    with open(filepath, 'rb') as f:
+                        self.copyfile(f, self.wfile)
+                except (ConnectionResetError, BrokenPipeError):
+                    pass
+                return
+
+            # Proxy remote stream immediately with Range support
+            try:
+                up_headers = dict(info.get("headers") or {"User-Agent": "Mozilla/5.0"})
+                range_header = self.headers.get('Range')
+                if range_header:
+                    up_headers['Range'] = range_header
+                req = urllib.request.Request(info["url"], headers=up_headers)
+                with urllib.request.urlopen(req, timeout=20) as up_resp:
+                    status = up_resp.status if up_resp.status in (200, 206) else 200
+                    self.send_response(status)
+                    self.send_header('Content-Type', up_resp.headers.get('Content-Type') or info.get('content_type', 'audio/mp4'))
+                    if up_resp.headers.get('Content-Length'):
+                        self.send_header('Content-Length', up_resp.headers['Content-Length'])
+                    if up_resp.headers.get('Content-Range'):
+                        self.send_header('Content-Range', up_resp.headers['Content-Range'])
+                    self.send_header('Accept-Ranges', 'bytes')
+                    self.send_header('Access-Control-Allow-Origin', '*')
+                    self.send_header('Cache-Control', 'no-store')
+                    self.end_headers()
+                    while True:
+                        chunk = up_resp.read(65536)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+            except (ConnectionResetError, BrokenPipeError):
+                pass
+            except Exception as e:
+                print(f"--> [/api/stream proxy] Error: {e}")
+                # Invalidate cache entry if upstream URL expired
+                key = make_stream_cache_key(title, artist)
+                with FILE_LOCK:
+                    STREAM_CACHE.pop(key, None)
+                try:
+                    self.send_json({"status": "error", "message": "Stream no disponible"}, status=502)
+                except Exception:
+                    pass
+            return
+
         if path.startswith('/api/audio/'):
             filename = urllib.parse.unquote(path[len('/api/audio/'):])
             filepath = os.path.join(SONGS_DIR, filename)
@@ -1190,6 +1451,40 @@ class MusicHandler(http.server.SimpleHTTPRequestHandler):
             except Exception as e:
                 traceback.print_exc()
                 self.send_json({"status": "error", "message": str(e)}, status=400)
+            return
+
+        if path == '/api/resolve_stream':
+            length = int(self.headers.get('Content-Length', 0))
+            raw_body = self.rfile.read(length).decode('utf-8', errors='ignore')
+            try:
+                params = json.loads(raw_body) if raw_body.strip() else {}
+                title = (params.get('title') or '').strip()
+                artist = (params.get('artist') or '').strip()
+                dur_s = parse_duration_seconds(params.get('duration_s', 0))
+                if not title:
+                    self.send_json({"status": "error", "message": "Falta el título"}, status=400)
+                    return
+                info = resolve_stream_info(title, artist, dur_s)
+                if not info:
+                    self.send_json({
+                        "status": "error",
+                        "code": "no_exact_match",
+                        "message": "No se encontró el audio exacto"
+                    }, status=404)
+                    return
+                if info.get("type") == "local":
+                    stream_url = f"/api/audio/{urllib.parse.quote(info['filename'])}"
+                else:
+                    q = urllib.parse.urlencode({"title": title, "artist": artist, "duration_s": int(dur_s)})
+                    stream_url = f"/api/stream?{q}"
+                self.send_json({
+                    "status": "success",
+                    "source": info.get("source", "stream"),
+                    "stream_url": stream_url
+                })
+            except Exception as e:
+                traceback.print_exc()
+                self.send_json({"status": "error", "message": str(e)}, status=500)
             return
 
         if path == '/api/download_song':

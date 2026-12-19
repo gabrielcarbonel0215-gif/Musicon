@@ -1732,9 +1732,19 @@
       }
     }
 
+    /* Grabber pill for native sheet feel (hidden on desktop) */
+    .sheet-grabber {
+      display: none;
+    }
+
     @media (max-width: 899px) {
       :root {
-        --player-h: 64px;
+        --player-h: 62px;
+        --mobile-nav-h: 62px;
+      }
+
+      body {
+        background: linear-gradient(180deg, #eaf3ff 0%, #f5f9ff 28%, #f8fbff 100%);
       }
 
       #app-shell {
@@ -1756,13 +1766,36 @@
         background: transparent;
       }
 
+      /* Apple Music Large-Title Header -> Frosted sticky bar on scroll */
       #topbar {
-        padding: 0 16px;
-        height: 58px;
+        padding: max(8px, env(safe-area-inset-top, 8px)) 18px 8px;
+        height: auto;
+        min-height: 60px;
+        background: rgba(238, 245, 255, 0.45);
+        backdrop-filter: blur(26px) saturate(180%);
+        -webkit-backdrop-filter: blur(26px) saturate(180%);
+        border-bottom: 0.5px solid transparent;
+      }
+
+      #topbar.scrolled {
+        background: rgba(255, 255, 255, 0.84);
+        border-bottom-color: rgba(33, 63, 102, 0.09);
+        box-shadow: none;
+      }
+
+      .topbar-title {
+        font-size: 26px;
+        font-weight: 900;
+        letter-spacing: -0.03em;
+        transition: font-size 0.2s var(--ease);
+      }
+
+      #topbar.scrolled .topbar-title {
+        font-size: 19px;
       }
 
       .mobile-brand-logo {
-        display: block;
+        display: none;
       }
 
       .status-pill-text {
@@ -1771,19 +1804,31 @@
 
       .status-pill {
         padding: 6px;
-        background: transparent;
-        border-color: transparent;
+        background: rgba(255, 255, 255, 0.65);
+        border-color: rgba(33, 63, 102, 0.07);
+      }
+
+      .topbar-search-wrap {
+        max-width: none;
+        height: 40px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.85);
+        border: 1px solid rgba(76, 138, 230, 0.16);
       }
 
       .view-section {
-        padding: 8px 16px calc(var(--mobile-nav-h) + var(--player-h) + 34px + env(safe-area-inset-bottom, 0px));
-        gap: 20px;
+        padding: 4px 18px calc(var(--mobile-nav-h) + var(--player-h) + 34px + env(safe-area-inset-bottom, 0px));
+        gap: 24px;
       }
 
-      /* Compact mobile hero banner */
+      /* Editorial Apple-style compact hero banner */
       .hero-banner {
-        padding: 14px 16px;
-        gap: 10px;
+        padding: 18px 18px 16px;
+        gap: 8px;
+        border-radius: 20px;
+        background: linear-gradient(135deg, #c9e2ff 0%, #e4f0ff 55%, #f4f9ff 100%);
+        border: 1px solid rgba(255, 255, 255, 0.9);
+        box-shadow: 0 10px 28px rgba(72, 127, 214, 0.14);
       }
 
       .hero-eyebrow,
@@ -1794,14 +1839,32 @@
       }
 
       .hero-title {
-        font-size: 19px;
+        font-size: 21px;
+        letter-spacing: -0.025em;
       }
 
       .hero-actions {
-        margin-top: 2px;
+        margin-top: 4px;
       }
 
-      /* Single-line scrollable filter pills on mobile */
+      #hero-btn-play {
+        padding: 9px 18px;
+        font-size: 13px;
+        box-shadow: 0 6px 16px rgba(76, 138, 230, 0.3);
+      }
+
+      /* Clean section headers */
+      .section-block {
+        gap: 12px;
+      }
+
+      .section-title {
+        font-size: 19px;
+        font-weight: 900;
+        letter-spacing: -0.02em;
+      }
+
+      /* Single-line scrollable filter pills */
       .pills-row {
         flex-wrap: nowrap;
         overflow-x: auto;
@@ -1817,22 +1880,151 @@
       .filter-pill {
         white-space: nowrap;
         flex-shrink: 0;
-        padding: 6px 14px;
+        padding: 7px 14px;
+        font-size: 12.5px;
+      }
+
+      /* 2-column compact Quick Picks tiles */
+      .quick-picks-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      .quick-pick-card {
+        height: 54px;
+        gap: 8px;
+        padding-right: 8px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.86);
+        border: 0.5px solid rgba(33, 63, 102, 0.08);
+        box-shadow: 0 2px 8px rgba(70, 120, 190, 0.06);
+      }
+
+      .quick-pick-card img {
+        width: 54px;
+        height: 54px;
+      }
+
+      .quick-pick-title {
         font-size: 12px;
       }
 
-      .quick-picks-grid {
-        grid-template-columns: 1fr;
+      .quick-pick-artist {
+        font-size: 10.5px;
       }
 
+      .quick-pick-card .card-play-fab {
+        display: none;
+      }
+
+      /* Apple Music horizontal snap-scroll album carousels */
       .cards-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        display: flex;
+        flex-direction: row;
+        overflow-x: auto;
         gap: 12px;
+        margin: 0 -18px;
+        padding: 2px 18px 6px;
+        scroll-snap-type: x mandatory;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      .cards-grid::-webkit-scrollbar {
+        display: none;
+      }
+
+      .media-card {
+        flex: 0 0 146px;
+        scroll-snap-align: start;
+        padding: 0;
+        gap: 8px;
+        border: none;
+        border-radius: 0;
+        background: transparent;
+        box-shadow: none;
+      }
+
+      .media-card:hover {
+        background: transparent;
+        box-shadow: none;
+        transform: none;
+      }
+
+      .media-card:active {
+        transform: scale(0.97);
+      }
+
+      .media-card-cover-wrap {
+        border-radius: 14px;
+        box-shadow: 0 8px 20px rgba(68, 118, 190, 0.16);
+      }
+
+      .media-card-cover-wrap .card-play-fab {
+        display: none;
+      }
+
+      .media-card-title {
+        font-size: 13px;
+        font-weight: 800;
+      }
+
+      .media-card-artist {
+        font-size: 11.5px;
+        margin-top: 1px;
+      }
+
+      /* Apple Music hairline-separated track list (no boxy cards) */
+      .track-list {
+        gap: 0;
       }
 
       .track-row {
         grid-template-columns: minmax(0, 1fr) auto;
-        padding: 8px 10px;
+        padding: 10px 4px;
+        border-radius: 0;
+        background: transparent;
+        border: none;
+        border-bottom: 0.5px solid rgba(33, 63, 102, 0.08);
+        gap: 10px;
+      }
+
+      .track-row:last-child {
+        border-bottom: none;
+      }
+
+      .track-row:hover {
+        background: transparent;
+        box-shadow: none;
+        border-color: rgba(33, 63, 102, 0.08);
+      }
+
+      .track-row.active {
+        background: rgba(76, 138, 230, 0.08);
+        border-radius: 12px;
+        padding: 10px 8px;
+        border-bottom-color: transparent;
+      }
+
+      .track-cover {
+        width: 48px;
+        height: 48px;
+        border-radius: 10px;
+        box-shadow: 0 3px 10px rgba(72, 127, 214, 0.12);
+      }
+
+      .track-title {
+        font-size: 14px;
+      }
+
+      .track-artist {
+        font-size: 12px;
+      }
+
+      .row-icon-btn {
+        width: 38px;
+        height: 38px;
+        background: transparent;
       }
 
       .track-index,
@@ -1841,37 +2033,52 @@
         display: none;
       }
 
-      /* Compact floating mini-player: cover, title/artist, favorite, play/pause */
+      /* Frosted Floating Mini-Player (Apple Music / iOS 18 style) */
       #player-bar {
         position: fixed;
         left: 10px;
         right: 10px;
         bottom: calc(var(--mobile-nav-h) + 8px + env(safe-area-inset-bottom, 0px));
         height: var(--player-h);
-        padding: 0 12px;
+        padding: 0 10px 0 9px;
         grid-template-columns: minmax(0, 1fr) auto;
         gap: 8px;
-        border-radius: 14px;
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.84);
+        backdrop-filter: blur(28px) saturate(190%);
+        -webkit-backdrop-filter: blur(28px) saturate(190%);
+        border: 1px solid rgba(255, 255, 255, 0.8);
+        box-shadow: 0 10px 30px rgba(55, 105, 175, 0.16), 0 1px 3px rgba(55, 105, 175, 0.08);
         overflow: hidden;
       }
 
       .player-left {
-        gap: 8px;
+        gap: 6px;
       }
 
       .player-track-trigger {
         flex: 1;
         padding: 2px;
+        gap: 10px;
+      }
+
+      .player-title {
+        font-size: 13px;
+      }
+
+      .player-artist {
+        font-size: 11px;
       }
 
       .mobile-mini-progress {
         display: block;
         position: absolute;
-        top: 0;
+        bottom: 0;
+        top: auto;
         left: 0;
         right: 0;
         height: 2.5px;
-        background: var(--bg-chip);
+        background: rgba(76, 138, 230, 0.12);
       }
 
       #mobile-mini-progress-fill {
@@ -1885,6 +2092,7 @@
         width: 44px;
         height: 44px;
         border-radius: 10px;
+        box-shadow: 0 3px 10px rgba(68, 118, 190, 0.2);
       }
 
       .player-progress-row,
@@ -1901,15 +2109,23 @@
       }
 
       .player-controls {
-        gap: 4px;
+        gap: 2px;
       }
 
       .ctrl-play-btn {
-        width: 38px;
-        height: 38px;
+        width: 40px;
+        height: 40px;
+        box-shadow: none;
+        background: transparent;
+        color: var(--text-main);
       }
 
-      /* Bottom Navigation Bar */
+      .ctrl-play-btn:hover {
+        box-shadow: none;
+        background: var(--bg-chip);
+      }
+
+      /* Translucent Apple-style bottom tab bar */
       #mobile-nav {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
@@ -1919,11 +2135,11 @@
         right: 0;
         bottom: 0;
         height: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom, 0px));
-        padding: 0 12px env(safe-area-inset-bottom, 0px);
-        background: rgba(255, 255, 255, 0.94);
-        backdrop-filter: blur(20px);
-        -webkit-backdrop-filter: blur(20px);
-        border-top: 1px solid var(--border-soft);
+        padding: 4px 12px env(safe-area-inset-bottom, 0px);
+        background: rgba(255, 255, 255, 0.86);
+        backdrop-filter: blur(28px) saturate(190%);
+        -webkit-backdrop-filter: blur(28px) saturate(190%);
+        border-top: 0.5px solid rgba(33, 63, 102, 0.1);
         z-index: 40;
       }
 
@@ -1933,24 +2149,53 @@
         align-items: center;
         justify-content: center;
         gap: 3px;
-        font-size: 11px;
+        font-size: 10.5px;
         font-weight: 800;
         color: var(--text-muted);
         padding: 6px;
-        transition: color 0.16s;
+        transition: color 0.16s, transform 0.12s var(--ease);
+      }
+
+      .mobile-nav-btn:active {
+        transform: scale(0.92);
       }
 
       .mobile-nav-btn svg {
-        width: 21px;
-        height: 21px;
+        width: 22px;
+        height: 22px;
       }
 
       .mobile-nav-btn.active {
         color: var(--accent);
       }
 
+      /* Apple Music Sheet Now Playing */
+      #modal-song-detail {
+        padding: max(12px, env(safe-area-inset-top, 12px)) 20px max(16px, env(safe-area-inset-bottom, 16px));
+      }
+
+      .sheet-grabber {
+        display: block;
+        width: 38px;
+        height: 4.5px;
+        border-radius: 999px;
+        background: rgba(47, 87, 133, 0.25);
+        margin: 0 auto 6px;
+      }
+
+      #detail-cover-card {
+        width: min(260px, 68vw);
+        height: min(260px, 68vw);
+        border-radius: 24px;
+        transition: transform 0.35s var(--ease);
+      }
+
+      #detail-cover-card.is-paused {
+        transform: scale(0.92);
+      }
+
       #toast-container {
-        top: 66px;
+        top: max(68px, calc(env(safe-area-inset-top, 8px) + 58px));
         bottom: auto;
         left: 50%;
         right: auto;
@@ -2238,6 +2483,7 @@
   <!-- ==================== DETAIL / NOW PLAYING OVERLAY ==================== -->
   <div id="modal-song-detail" class="hidden" role="dialog" aria-modal="true" aria-label="Reproduciendo ahora">
     <div class="detail-inner">
+      <div class="sheet-grabber" aria-hidden="true"></div>
       <div class="detail-header">
         <div class="detail-header-left">
           <button id="btn-close-song-detail" class="circle-glass-btn" title="Volver">
@@ -4249,6 +4495,38 @@
       barBtnRepeat.classList.toggle('active', isRepeat);
     }
 
+    function spinnerSvg(size = 18) {
+      return `<svg class="spin" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>`;
+    }
+
+    let isStreamLoading = false;
+    function updatePlayButtonsState() {
+      if (isStreamLoading) {
+        miniBtnPlay.innerHTML = spinnerSvg(18);
+        detailBtnPlayMini.innerHTML = spinnerSvg(22);
+      } else {
+        miniBtnPlay.innerHTML = playSvg(isPlaying, 19);
+        detailBtnPlayMini.innerHTML = playSvg(isPlaying, 24);
+      }
+      const coverCard = document.getElementById('detail-cover-card');
+      if (coverCard) coverCard.classList.toggle('is-paused', !isPlaying && !isStreamLoading);
+    }
+
+    function prefetchNextTrack() {
+      if (!currentTracksList || currentTracksList.length < 2) return;
+      const nextTrack = currentTracksList[computeNextQueueIndex(false)];
+      if (!nextTrack || (nextTrack.audioUrl && nextTrack.audioUrl.includes('/api/audio/'))) return;
+      fetch(`${SERVER_URL}/api/resolve_stream`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: nextTrack.title,
+          artist: nextTrack.artist,
+          duration_s: parseDurationSec(nextTrack.duration)
+        })
+      }).catch(() => {});
+    }
+
     function updatePlayerUI(track) {
       currentTrack = track;
       const idxInList = currentTracksList.findIndex(t => isSameTrack(t, track));
@@ -4257,7 +4535,6 @@
       setImgSrc(miniCover, track.cover, track.fallback || track.cover);
       miniTitle.textContent = track.title;
       miniArtist.textContent = track.artist;
-      miniBtnPlay.innerHTML = playSvg(isPlaying, 19);
 
       setImgSrc(detailCoverImg, track.cover, track.fallback || track.cover);
       detailTitle.textContent = track.title;
@@ -4268,7 +4545,7 @@
         detailDurationTime.textContent = track.duration || '3:54';
         barDurationTime.textContent = track.duration || '3:54';
       }
-      detailBtnPlayMini.innerHTML = playSvg(isPlaying, 24);
+      updatePlayButtonsState();
 
       const fav = isTrackFavorite(track);
       barBtnFavorite.innerHTML = heartSvg(fav, 17);
@@ -4329,139 +4606,95 @@
       let targetAudio = track.audioUrl || track.download_url;
       const isKnownFullTrack = targetAudio && (targetAudio.includes('/api/audio/') || targetAudio.endsWith('.m4a') || targetAudio.endsWith('.mp3'));
 
-      // 2. Local / Server full track playback
+      // 2. Local / Server cached full track playback (0ms instant start)
       if (isKnownFullTrack) {
         if (targetAudio.startsWith('/api/audio/') && SERVER_URL) {
           targetAudio = `${SERVER_URL}${targetAudio}`;
         }
+        isStreamLoading = false;
         audio.src = targetAudio;
         audio.play().then(() => {
           if (reqId !== currentPlayRequestId) return;
           isPlaying = true;
           updatePlayerUI(track);
+          setTimeout(prefetchNextTrack, 1200);
         }).catch(e => {
           if (reqId !== currentPlayRequestId) return;
           if (e && e.name === 'AbortError') return;
           isPlaying = false;
           updatePlayerUI(track);
         });
-        detailDownloadStatus.textContent = '🎵 Canción completa (320 kbps)';
-        setTimeout(() => {
-          if (detailDownloadStatus.textContent.includes('320 kbps')) detailDownloadStatus.textContent = '';
-        }, 2800);
+        detailDownloadStatus.textContent = '';
         return;
       }
 
-      // 3. On-demand full-length resolver
-      if (track.preview) {
-        audio.src = track.preview;
+      // 3. Instant full-length streaming (NO 30s preview, NO full download before play)
+      audio.pause();
+      isPlaying = false;
+      isStreamLoading = true;
+      updatePlayButtonsState();
+      detailDownloadStatus.textContent = 'Conectando stream completo...';
+      if (window.CinnamorollEngine) window.CinnamorollEngine.setLoading();
+
+      try {
+        await checkServer();
+        const durS = Math.round(parseDurationSec(track.duration));
+        const res = await fetch(`${SERVER_URL}/api/resolve_stream`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: track.title,
+            artist: track.artist,
+            duration_s: durS
+          })
+        });
+
+        if (reqId !== currentPlayRequestId) return;
+
+        if (!res.ok) {
+          let errMsg = 'No se encontró el audio exacto';
+          try {
+            const errData = await res.json();
+            if (errData && errData.message) errMsg = errData.message;
+          } catch (e) {}
+          isStreamLoading = false;
+          isPlaying = false;
+          updatePlayButtonsState();
+          detailDownloadStatus.textContent = errMsg;
+          showToast(errMsg, 'error');
+          setTimeout(() => { if (reqId === currentPlayRequestId) detailDownloadStatus.textContent = ''; }, 3000);
+          return;
+        }
+
+        const data = await res.json();
+        if (reqId !== currentPlayRequestId) return;
+        const streamUrl = data.stream_url.startsWith('http') ? data.stream_url : `${SERVER_URL}${data.stream_url}`;
+        track.streamUrl = streamUrl;
+        if (data.source === 'local') track.audioUrl = streamUrl;
+
+        audio.src = streamUrl;
         audio.play().then(() => {
           if (reqId !== currentPlayRequestId) return;
+          isStreamLoading = false;
           isPlaying = true;
           updatePlayerUI(track);
-        }).catch(() => {});
-        detailDownloadStatus.textContent = '✨ Obteniendo versión completa (320 kbps)...';
-      } else {
-        detailDownloadStatus.textContent = '✨ Conectando con versión completa (320 kbps)...';
-        if (window.CinnamorollEngine) window.CinnamorollEngine.setLoading();
-        searchiTunes(`${track.title} ${track.artist}`, 1, 'song').then(res => {
+          detailDownloadStatus.textContent = '';
+          setTimeout(prefetchNextTrack, 1500);
+        }).catch(e => {
           if (reqId !== currentPlayRequestId) return;
-          if (!track.audioUrl && res.length > 0 && res[0].preview) {
-            track.preview = res[0].preview;
-            if (!audio.src || audio.src === '' || audio.paused) {
-              audio.src = track.preview;
-              audio.play().catch(() => {});
-              isPlaying = true;
-              updatePlayerUI(track);
-            }
-          }
-        }).catch(() => {});
+          isStreamLoading = false;
+          isPlaying = false;
+          updatePlayButtonsState();
+          if (e && e.name !== 'AbortError') showToast('Toca reproducir para iniciar', 'info');
+        });
+      } catch (err) {
+        if (reqId !== currentPlayRequestId) return;
+        isStreamLoading = false;
+        isPlaying = false;
+        updatePlayButtonsState();
+        detailDownloadStatus.textContent = 'No se pudo conectar al servidor';
+        showToast('Error al conectar con el servidor', 'error');
       }
-
-      (async () => {
-        try {
-          await checkServer();
-          const resp = await fetch(`${SERVER_URL}/api/download_song`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              query: `${track.title} ${track.artist}`,
-              title: track.title,
-              artist: track.artist,
-              duration_s: parseDurationSec(track.duration),
-              cover_url: track.fallback || track.cover || '',
-              preview_url: track.preview || ''
-            })
-          });
-
-          if (resp.ok) {
-            const data = await resp.json();
-            if (data && data.status === 'success' && data.download_url) {
-              const fullUrl = data.download_url.startsWith('http') ? data.download_url : `${SERVER_URL}${data.download_url}`;
-              track.audioUrl = fullUrl;
-              track.download_url = data.download_url;
-              track.file = data.filename || data.file;
-              if (data.duration_s) track.duration = formatTime(data.duration_s);
-
-              if (!serverDownloads.some(s => s.title === track.title && s.artist === track.artist)) {
-                serverDownloads.unshift({
-                  id: data.filename || `${track.title}_${track.artist}`,
-                  title: track.title,
-                  artist: track.artist,
-                  album: track.album || 'Descargas',
-                  size: data.size_mb || '7.5 MB',
-                  cover: track.cover || track.fallback || 'logos/Fix_You.jpg',
-                  fallback: track.fallback || track.cover || 'logos/Fix_You.jpg',
-                  audioUrl: fullUrl,
-                  download_url: data.download_url,
-                  file: track.file
-                });
-                saveDownload(track, data.size_mb || '7.5', fullUrl);
-                updateSidebarCounts();
-              }
-
-              if (reqId === currentPlayRequestId) {
-                const currentSec = Math.max(0, audio.currentTime || 0);
-                const wasPlaying = isPlaying || !audio.paused;
-                const onLoaded = () => {
-                  audio.removeEventListener('loadedmetadata', onLoaded);
-                  try {
-                    if (currentSec > 0 && currentSec < (audio.duration || 999)) audio.currentTime = currentSec;
-                  } catch (err) {}
-                  if (wasPlaying) {
-                    audio.play().then(() => { isPlaying = true; updatePlayerUI(track); }).catch(() => {});
-                  }
-                };
-                audio.addEventListener('loadedmetadata', onLoaded);
-                audio.src = fullUrl;
-                if (wasPlaying) {
-                  audio.play().then(() => { isPlaying = true; updatePlayerUI(track); }).catch(() => {});
-                }
-                detailDownloadStatus.textContent = `🎵 Canción completa activa (${data.size_mb || '320 kbps'})`;
-                setTimeout(() => {
-                  if (detailDownloadStatus.textContent.includes('Canción completa')) detailDownloadStatus.textContent = '';
-                }, 3500);
-              }
-            }
-          } else {
-            let errMsg = 'No se encontró el audio exacto';
-            try {
-              const errData = await resp.json();
-              if (errData && errData.message) errMsg = errData.message;
-            } catch (e) {}
-            if (reqId === currentPlayRequestId && !track.audioUrl) {
-              detailDownloadStatus.textContent = errMsg;
-              showToast(errMsg, 'error');
-              setTimeout(() => { detailDownloadStatus.textContent = ''; }, 3000);
-            }
-          }
-        } catch (err) {
-          if (reqId === currentPlayRequestId && !track.audioUrl) {
-            detailDownloadStatus.textContent = 'Reproduciendo vista previa (30s)';
-            setTimeout(() => { detailDownloadStatus.textContent = ''; }, 3000);
-          }
-        }
-      })();
     }
 
     function playNext() {
@@ -5140,7 +5373,7 @@
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=13').then(reg => reg.update()).catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=14').then(reg => reg.update()).catch(() => {});
       });
       navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload());
     }
