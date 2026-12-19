@@ -43,10 +43,157 @@ def strip_accents(text):
         return ""
     return "".join(c for c in unicodedata.normalize("NFD", str(text)) if unicodedata.category(c) != "Mn")
 
+STOPWORDS = {"the", "los", "las", "el", "la", "y", "and", "feat", "ft", "with", "de", "del"}
+REJECT_KEYWORDS = [
+    "karaoke", "instrumental", "originally", "tribute", "8-bit", "lullaby",
+    "ringtone", "nightcore", "slowed", "reverb", "sped up", "speed up",
+    "mashup", "cover", "parody", "1 hour", "10 hour", "loop", "8d audio", "8d"
+]
+CONDITIONAL_REJECT_KEYWORDS = ["live", "en vivo", "acoustic", "acustico", "remix", "mix"]
+
+NOISE_SUFFIX_RE = re.compile(
+    r'[\(\[\{]\s*(?:'
+    r'official\s+(?:music\s+)?video|official\s+audio|official\s+lyric(?:s)?\s+video|'
+    r'audio\s+oficial|video\s+oficial|video\s+de\s+la\s+letra|letra\s+oficial|'
+    r'lyric(?:s)?\s+video|lyrics|letra|visualizer|visualiser|audio|video|'
+    r'hd|4k|hq|mv|remaster(?:ed)?|explicit|clean|album\s+version|radio\s+edit|'
+    r'(?:feat\.?|ft\.?|with)\s+[^)\]}]+'
+    r')\s*[\)\]\}]',
+    flags=re.IGNORECASE
+)
+TRAILING_NOISE_RE = re.compile(
+    r'\s*[-–|]\s*(?:official\s+(?:music\s+)?video|official\s+audio|audio\s+oficial|video\s+oficial|lyrics?|letra|visualizer|hd|4k|hq)\s*$',
+    flags=re.IGNORECASE
+)
+
+def strip_noise_suffixes(text):
+    if not text:
+        return ""
+    cleaned = NOISE_SUFFIX_RE.sub("", str(text))
+    cleaned = TRAILING_NOISE_RE.sub("", cleaned)
+    cleaned = re.sub(r'\s{2,}', ' ', cleaned).strip(" -–|_")
+    return cleaned
+
+def tokenize_clean(text):
+    low = strip_accents(strip_noise_suffixes(text).lower())
+    return [t for t in re.findall(r'[a-z0-9]+', low) if t and t not in STOPWORDS]
+
+def parse_duration_seconds(val):
+    if val is None or val == "":
+        return 0.0
+    if isinstance(val, (int, float)):
+        return float(val) if val > 0 else 0.0
+    s = str(val).strip()
+    if ':' in s:
+        parts = s.split(':')
+        try:
+            if len(parts) == 2:
+                return int(parts[0]) * 60 + float(parts[1])
+            if len(parts) == 3:
+                return int(parts[0]) * 3600 + int(parts[1]) * 60 + float(parts[2])
+        except ValueError:
+            return 0.0
+    try:
+        v = float(s)
+        return v if v > 0 else 0.0
+    except ValueError:
+        return 0.0
+
+def score_candidate(req_title, req_artist, req_duration_s, cand_title, cand_artist="", cand_channel="", cand_duration_s=0.0):
+    """
+    Unified strict candidate scorer.
+    Returns (score, artist_matched, reason).
+    Acceptance rule: artist_matched == True and score >= 50.
+    """
+    raw_cand_title_low = strip_accents((cand_title or "").lower())
+    raw_cand_artist_low = strip_accents((cand_artist or "").lower())
+    raw_channel_low = strip_accents((cand_channel or "").lower())
+    req_title_low = strip_accents(clean_track_title(req_title or "").lower())
+    req_artist_raw = strip_accents((req_artist or "").lower())
+
+    # Combined raw metadata string for hard-reject keyword checks
+    raw_haystack = f"{raw_cand_title_low} {raw_cand_artist_low}"
+
+    for bad in REJECT_KEYWORDS:
+        if bad in raw_haystack and bad not in req_title_low:
+            return -999, False, f"reject:{bad}"
+
+    for cbad in CONDITIONAL_REJECT_KEYWORDS:
+        if re.search(rf'\b{re.escape(cbad)}\b', raw_haystack) and not re.search(rf'\b{re.escape(cbad)}\b', req_title_low):
+            return -999, False, f"reject:{cbad}"
+
+    # Duration gate
+    cand_dur = float(cand_duration_s or 0.0)
+    req_dur = float(req_duration_s or 0.0)
+    if cand_dur > 0 and (cand_dur < 90.0 or cand_dur > 720.0):
+        return -999, False, f"duration_out_of_range:{cand_dur:.0f}s"
+    if req_dur > 0 and cand_dur > 0:
+        diff = abs(cand_dur - req_dur)
+        if diff > 25.0:
+            return -999, False, f"duration_mismatch:{diff:.0f}s"
+
+    # Strip noise suffixes before title comparison
+    norm_req_title = re.sub(r'\s+', ' ', re.sub(r'[^a-z0-9\s]', ' ', strip_accents(strip_noise_suffixes(req_title_low)))).strip()
+    norm_cand_title = re.sub(r'\s+', ' ', re.sub(r'[^a-z0-9\s]', ' ', strip_accents(strip_noise_suffixes(cand_title or "").lower()))).strip()
+
+    pts = 0
+    # Title score
+    req_t_tokens = set(tokenize_clean(req_title))
+    cand_t_tokens = set(tokenize_clean(cand_title))
+    if norm_req_title and norm_cand_title == norm_req_title:
+        pts += 35
+    elif norm_req_title and norm_req_title in norm_cand_title:
+        pts += 26
+    elif req_t_tokens and req_t_tokens.issubset(cand_t_tokens):
+        pts += 24
+    elif req_t_tokens and cand_t_tokens:
+        overlap = len(req_t_tokens & cand_t_tokens) / len(req_t_tokens)
+        if overlap >= 0.7:
+            pts += 16
+        elif overlap < 0.5:
+            pts -= 25
+
+    # Artist matching (strict)
+    primary_artist = re.split(r'[&,;/]|feat\.?|ft\.?', req_artist_raw)[0].strip()
+    primary_tokens = set(tokenize_clean(primary_artist))
+    artist_haystack = f"{raw_cand_artist_low} {raw_channel_low} {raw_cand_title_low}"
+    artist_tokens = set(tokenize_clean(f"{cand_artist} {cand_channel} {cand_title}"))
+
+    artist_matched = False
+    if primary_artist and primary_artist in artist_haystack:
+        artist_matched = True
+        pts += 35
+    elif primary_tokens and primary_tokens.issubset(artist_tokens):
+        artist_matched = True
+        pts += 30
+    elif primary_tokens and len(primary_tokens & artist_tokens) / len(primary_tokens) >= 0.7:
+        artist_matched = True
+        pts += 22
+    else:
+        pts -= 30
+
+    # Duration proximity bonus
+    if req_dur > 0 and cand_dur > 0:
+        diff = abs(cand_dur - req_dur)
+        if diff <= 5.0:
+            pts += 20
+        elif diff <= 12.0:
+            pts += 10
+
+    # Official source bonuses (checked against raw metadata before suffix strip)
+    if re.search(r'-\s*topic$', raw_channel_low.strip()):
+        pts += 30
+    if 'official audio' in raw_cand_title_low or 'audio oficial' in raw_cand_title_low:
+        pts += 18
+    elif 'official video' in raw_cand_title_low or 'video oficial' in raw_cand_title_low:
+        pts += 8
+
+    return pts, artist_matched, "ok"
+
 def clean_track_title(title):
     if not title:
         return ""
-    return re.sub(r'\s*\((?:feat\.?|ft\.?|with)\s+[^)]+\)', '', title, flags=re.IGNORECASE).strip()
+    return strip_noise_suffixes(title)
 
 def sanitize_filename(name):
     clean = re.sub(r'[^\w\s\-áéíóúÁÉÍÓÚñÑ]', '', name).strip()
@@ -123,38 +270,36 @@ def decrypt_saavn_url(enc_b64):
         print(f"Error descifrando Saavn URL: {e}")
         return None
 
-def resolve_via_cloud_cdn(query, title, artist, target_m4a):
+def resolve_via_cloud_cdn(query, title, artist, target_m4a, duration_s=0.0):
     """
     Autonomous cloud-resilient resolver using direct CDN media streams.
-    Bypasses YouTube datacenter bot detection on Render.
+    Strictly scores candidates by title + artist + duration (min 50 + artist match).
+    Never searches by bare title without artist.
     """
-    candidates = []
-    raw_candidates = []
-    c_title = clean_track_title(title)
-    if title and artist and title != 'cancion' and artist != 'artista':
-        raw_candidates.extend([f"{title} {artist}", f"{c_title} {artist}", f"{artist} {c_title}", c_title, title])
-    if query:
-        raw_candidates.append(query)
-    if not raw_candidates:
-        raw_candidates = [query or f"{title} {artist}"]
+    if not title or title == 'cancion' or not artist or artist == 'artista':
+        return None, None
 
+    c_title = clean_track_title(title)
+    primary_artist = re.split(r'[&,;/]|feat\.?|ft\.?', artist)[0].strip()
+    raw_candidates = [
+        f"{c_title} {primary_artist}".strip(),
+        f"{title} {artist}".strip(),
+        strip_accents(f"{c_title} {primary_artist}").strip()
+    ]
+    candidates = []
     for rc in raw_candidates:
-        rc = rc.strip()
         if rc and rc not in candidates:
             candidates.append(rc)
-        unacc = strip_accents(rc)
-        if unacc and unacc not in candidates:
-            candidates.append(unacc)
 
-    print(f"--> [Tier 1: Cloud CDN Resolver] Buscando pistas para: {candidates[:6]}")
+    print(f"--> [Tier 1: Cloud CDN Resolver] Buscando pistas exactas para: {candidates}")
     headers = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
         'X-Forwarded-For': '49.36.128.1',
         'CF-IPCountry': 'IN'
     }
 
-    for term in candidates:
-        api_url = f"https://www.jiosaavn.com/api.php?__call=search.getResults&q={urllib.parse.quote(term)}&_format=json&_marker=0&api_version=4&ctx=web6dot0&p=1&n=10"
+    for term in candidates[:3]:
+        api_url = f"https://www.jiosaavn.com/api.php?__call=search.getResults&q={urllib.parse.quote(term)}&_format=json&_marker=0&api_version=4&ctx=web6dot0&p=1&n=8"
         try:
             req = urllib.request.Request(api_url, headers=headers)
             with urllib.request.urlopen(req, timeout=8) as resp:
@@ -163,40 +308,32 @@ def resolve_via_cloud_cdn(query, title, artist, target_m4a):
                 if not results:
                     continue
 
-                def score_item(item):
-                    item_title = strip_accents((item.get('title') or '').lower())
-                    subtitle = strip_accents((item.get('subtitle') or '').lower())
-                    more_info = item.get('more_info') or {}
-                    album = strip_accents((more_info.get('album') or '').lower())
-                    pts = 0
-                    for bad_word in ['karaoke', 'instrumental', 'originally', 'tribute', '8-bit', 'lullaby', 'ringtone', 'nightcore']:
-                        if bad_word in item_title or bad_word in subtitle or bad_word in album:
-                            pts -= 25
-                    if 'live' in item_title or 'live' in subtitle or 'live' in album:
-                        pts -= 6
-                    if title and title.lower() != 'cancion':
-                        t_low = strip_accents(c_title.lower())
-                        if item_title == t_low:
-                            pts += 25
-                        elif t_low and t_low in item_title:
-                            pts += 12
-                    if artist and artist.lower() != 'artista':
-                        a_low = strip_accents(artist.lower().split('&')[0].split(',')[0].strip())
-                        singers = strip_accents((more_info.get('singers') or '').lower())
-                        music = strip_accents((more_info.get('music') or '').lower())
-                        artist_map = more_info.get('artistMap') or {}
-                        prim_names = strip_accents(" ".join((a.get('name') or '').lower() for a in artist_map.get('primary_artists', [])))
-                        if a_low and (a_low in subtitle or a_low in prim_names):
-                            pts += 30
-                        elif a_low and (a_low in singers or a_low in music):
-                            pts += 15
-                    return pts
-
-                results = sorted(results, key=score_item, reverse=True)
-
+                scored = []
                 for item in results:
-                    if score_item(item) < 0:
-                        continue
+                    more_info = item.get('more_info') or {}
+                    artist_map = more_info.get('artistMap') or {}
+                    prim_names = " ".join((a.get('name') or '') for a in artist_map.get('primary_artists', []))
+                    cand_artist = " ".join([
+                        item.get('subtitle') or '',
+                        prim_names,
+                        more_info.get('singers') or ''
+                    ]).strip()
+                    cand_dur = parse_duration_seconds(more_info.get('duration'))
+                    pts, artist_ok, _ = score_candidate(
+                        title, artist, duration_s,
+                        item.get('title') or '',
+                        cand_artist,
+                        '',
+                        cand_dur
+                    )
+                    if artist_ok and pts >= 50:
+                        scored.append((pts, item))
+
+                if not scored:
+                    continue
+                scored.sort(key=lambda x: x[0], reverse=True)
+
+                for pts, item in scored:
                     enc = item.get('more_info', {}).get('encrypted_media_url')
                     if not enc:
                         continue
@@ -229,6 +366,7 @@ def resolve_via_cloud_cdn(query, title, artist, target_m4a):
                                 art_url = item.get('image', '')
                                 if art_url:
                                     art_url = art_url.replace('150x150', '500x500')
+                                print(f"--> [Tier 1] Match exacto (score={pts}): {item.get('title')} - {item.get('subtitle')}")
                                 return target_m4a, art_url
                             else:
                                 if os.path.exists(temp_file):
@@ -245,15 +383,69 @@ def resolve_via_cloud_cdn(query, title, artist, target_m4a):
     return None, None
 
 
-def download_or_resolve_song(title="", artist="", query="", cover_url="", preview_url="", target_filename=None):
+def search_and_pick_best_ytdlp(search_spec, title, artist, duration_s, extra_args=None, cookies_path=""):
     """
-    Core autonomous resolution engine: resolves a full-length (>1.5 MB, >120s) .m4a track,
+    Runs yt-dlp --dump-json to inspect multiple candidates (e.g. ytsearch5:/scsearch5:),
+    scores each with score_candidate(), and returns the best candidate URL if score >= 50
+    and artist matches. Otherwise returns None.
+    """
+    cmd = ["yt-dlp", "--no-warnings", "--dump-json", "--skip-download", "--no-playlist"]
+    if extra_args:
+        cmd += list(extra_args)
+    if cookies_path and os.path.exists(cookies_path):
+        cmd += ["--cookies", cookies_path]
+    cmd.append(search_spec)
+
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='ignore', timeout=40)
+    except Exception as e:
+        print(f"--> [yt-dlp search] Error: {e}")
+        return None
+
+    best = None
+    for line in (res.stdout or "").splitlines():
+        line = line.strip()
+        if not line.startswith('{'):
+            continue
+        try:
+            info = json.loads(line)
+        except Exception:
+            continue
+        cand_title = info.get("title") or ""
+        cand_artist = info.get("artist") or info.get("creator") or info.get("uploader") or ""
+        cand_channel = info.get("channel") or info.get("uploader") or ""
+        cand_dur = parse_duration_seconds(info.get("duration"))
+        cand_url = info.get("webpage_url") or info.get("url")
+        if not cand_url and info.get("id") and "ytsearch" in search_spec:
+            cand_url = f"https://www.youtube.com/watch?v={info['id']}"
+        if not cand_url:
+            continue
+
+        pts, artist_ok, reason = score_candidate(
+            title, artist, duration_s,
+            cand_title, cand_artist, cand_channel, cand_dur
+        )
+        print(f"    [cand] score={pts:4d} artist={artist_ok} dur={cand_dur:.0f}s reason={reason} | {cand_title} ({cand_channel})")
+        if artist_ok and pts >= 50:
+            if best is None or pts > best[0]:
+                best = (pts, cand_url, cand_title)
+
+    if best:
+        print(f"--> [yt-dlp winner] score={best[0]} | {best[2]} -> {best[1]}")
+        return best[1]
+    return None
+
+
+def download_or_resolve_song(title="", artist="", query="", cover_url="", preview_url="", target_filename=None, duration_s=0.0):
+    """
+    Core autonomous resolution engine: resolves a verified full-length (>1.5 MB, >120s) .m4a track,
     downloads official cover artwork, and persists metadata in songs_metadata.json.
     """
     title = (title or "").strip()
     artist = (artist or "").strip()
     query = (query or "").strip()
     cover_url = (cover_url or "").strip()
+    expected_dur = parse_duration_seconds(duration_s)
 
     if not query and title:
         query = f"{title} {artist}".strip()
@@ -285,7 +477,7 @@ def download_or_resolve_song(title="", artist="", query="", cover_url="", previe
         base_name = f"{safe_title}_{safe_artist}"
         target_m4a = os.path.join(SONGS_DIR, f"{base_name}.m4a")
 
-    # Step 1: Check existing valid files (must be > 1.5MB and > 120s)
+    # Step 1: Check existing valid files (strict token matching to prevent false positives)
     found_existing = None
     if os.path.exists(target_m4a):
         if is_valid_full_song(target_m4a):
@@ -295,13 +487,13 @@ def download_or_resolve_song(title="", artist="", query="", cover_url="", previe
             except Exception: pass
 
     if not found_existing and not target_filename:
-        first_artist_token = strip_accents(safe_artist.lower().split('_')[0])
+        req_t_tokens = set(tokenize_clean(title))
+        req_a_tokens = set(tokenize_clean(re.split(r'[&,;/]|feat\.?|ft\.?', artist)[0]))
         for f in os.listdir(SONGS_DIR):
             if f.endswith('.m4a') or f.endswith('.mp3'):
                 cand = os.path.join(SONGS_DIR, f)
-                f_low = strip_accents(f.lower())
-                t_low = strip_accents(safe_title.lower())
-                if t_low and t_low in f_low and (not first_artist_token or first_artist_token in f_low):
+                f_tokens = set(tokenize_clean(f.rsplit('.', 1)[0].replace('_', ' ')))
+                if req_t_tokens and req_a_tokens and req_t_tokens.issubset(f_tokens) and req_a_tokens.issubset(f_tokens):
                     if is_valid_full_song(cand):
                         found_existing = cand
                         base_name = f.rsplit('.', 1)[0]
@@ -312,15 +504,15 @@ def download_or_resolve_song(title="", artist="", query="", cover_url="", previe
 
     resolved_art = None
 
-    # Step 2: Multi-tier external resolution
+    # Step 2: Strict multi-tier external resolution
     if not found_existing:
-        print(f"--> [Tier 1: Cloud CDN] Resolviendo pista para '{query}' ({title} - {artist})...")
+        print(f"--> [Tier 1: Cloud CDN] Resolviendo '{title}' - '{artist}' (dur={expected_dur:.0f}s)...")
         try:
-            cdn_file, art_from_cdn = resolve_via_cloud_cdn(query, title, artist, target_m4a)
+            cdn_file, art_from_cdn = resolve_via_cloud_cdn(query, title, artist, target_m4a, duration_s=expected_dur)
             if cdn_file and is_valid_full_song(cdn_file):
                 found_existing = cdn_file
                 resolved_art = art_from_cdn
-                print(f"--> [Tier 1: Cloud CDN] ¡Éxito! Canción descargada y verificada: {found_existing}")
+                print(f"--> [Tier 1: Cloud CDN] ¡Éxito verificado!: {found_existing}")
         except Exception as e:
             print(f"--> [Tier 1: Cloud CDN] Error: {e}")
 
@@ -333,7 +525,7 @@ def download_or_resolve_song(title="", artist="", query="", cover_url="", previe
                 try: os.remove(cand)
                 except: pass
         for f in os.listdir(SONGS_DIR):
-            if f.startswith(base):
+            if f.startswith(base + "."):
                 cand = os.path.join(SONGS_DIR, f)
                 if is_valid_full_song(cand):
                     return cand
@@ -349,70 +541,49 @@ def download_or_resolve_song(title="", artist="", query="", cover_url="", previe
         if os.path.exists(default_cookies):
             cookies_path = default_cookies
     has_cookies = bool(cookies_path and os.path.exists(cookies_path))
+    active_cookies = cookies_path if has_cookies else ""
 
-    # --- TIER 2: YouTube with JS runtime (Node.js / Deno) ---
+    # --- TIER 2 (Unified YouTube): search 5 candidates, score strictly, download only winner ---
     if not found_existing:
-        print(f"--> [Tier 2] Intentando YouTube con JS runtime para '{query}'...")
-        cmd1 = [
-            "yt-dlp", "--no-warnings", "--js-runtimes", "node,deno",
-            "--match-filter", "duration > 120"
+        yt_query = f"{clean_track_title(title)} {artist} official audio".strip()
+        print(f"--> [Tier 2: YouTube] Evaluando ytsearch5 para '{yt_query}'...")
+        yt_profiles = [
+            ["--js-runtimes", "node,deno"],
+            ["--js-runtimes", "node,deno", "--extractor-args", "youtube:player_client=visionos,android,tv_embedded"]
         ]
-        if has_cookies:
-            cmd1 += ["--cookies", cookies_path]
-        cmd1 += [
-            f"ytsearch1:{query} audio",
-            "-x",
-            "--audio-format", "m4a",
-            "--audio-quality", "0",
-            "-o", out_template
-        ]
-        subprocess.run(cmd1, capture_output=True, text=True, encoding='utf-8', errors='ignore')
-        found_existing = find_valid_downloaded_file(base_name)
-        if found_existing:
-            print(f"--> [Tier 2] Éxito YouTube con JS runtime: {found_existing}")
+        winner_url = None
+        for profile in yt_profiles:
+            winner_url = search_and_pick_best_ytdlp(
+                f"ytsearch5:{yt_query}", title, artist, expected_dur,
+                extra_args=profile, cookies_path=active_cookies
+            )
+            if winner_url:
+                break
+        if winner_url:
+            for profile in yt_profiles:
+                cmd = ["yt-dlp", "--no-warnings"] + profile
+                if active_cookies:
+                    cmd += ["--cookies", active_cookies]
+                cmd += [winner_url, "-x", "--audio-format", "m4a", "--audio-quality", "0", "-o", out_template]
+                subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='ignore')
+                found_existing = find_valid_downloaded_file(base_name)
+                if found_existing:
+                    print(f"--> [Tier 2: YouTube] Descarga verificada: {found_existing}")
+                    break
 
-    # --- TIER 3: YouTube visionos/android client ---
+    # --- TIER 3: SoundCloud fallback (scsearch5 scored strictly, never blind first hit) ---
     if not found_existing:
-        print(f"--> [Tier 3] Probando YouTube visionos/android para '{query}'...")
-        cmd2 = [
-            "yt-dlp",
-            "--no-warnings",
-            "--js-runtimes", "node,deno",
-            "--extractor-args", "youtube:player_client=visionos,android,tv_embedded",
-            "--match-filter", "duration > 120"
-        ]
-        if has_cookies:
-            cmd2 += ["--cookies", cookies_path]
-        cmd2 += [
-            f"ytsearch1:{query}",
-            "-x",
-            "--audio-format", "m4a",
-            "--audio-quality", "0",
-            "-o", out_template
-        ]
-        subprocess.run(cmd2, capture_output=True, text=True, encoding='utf-8', errors='ignore')
-        found_existing = find_valid_downloaded_file(base_name)
-        if found_existing:
-            print(f"--> [Tier 3] Éxito YouTube visionos/android: {found_existing}")
-
-    # --- TIER 4: SoundCloud fallback (strictly filtered > 120s) ---
-    if not found_existing:
-        print(f"--> [Tier 4] Probando SoundCloud fallback para '{query}'...")
-        cmd3 = [
-            "yt-dlp",
-            "--no-warnings",
-            "--match-filter", "duration > 120",
-            "--max-downloads", "1",
-            f"scsearch5:{query}",
-            "-x",
-            "--audio-format", "m4a",
-            "--audio-quality", "0",
-            "-o", out_template
-        ]
-        subprocess.run(cmd3, capture_output=True, text=True, encoding='utf-8', errors='ignore')
-        found_existing = find_valid_downloaded_file(base_name)
-        if found_existing:
-            print(f"--> [Tier 4] Éxito SoundCloud: {found_existing}")
+        sc_query = f"{clean_track_title(title)} {artist}".strip()
+        print(f"--> [Tier 3: SoundCloud] Evaluando scsearch5 para '{sc_query}'...")
+        sc_winner = search_and_pick_best_ytdlp(
+            f"scsearch5:{sc_query}", title, artist, expected_dur
+        )
+        if sc_winner:
+            cmd3 = ["yt-dlp", "--no-warnings", sc_winner, "-x", "--audio-format", "m4a", "--audio-quality", "0", "-o", out_template]
+            subprocess.run(cmd3, capture_output=True, text=True, encoding='utf-8', errors='ignore')
+            found_existing = find_valid_downloaded_file(base_name)
+            if found_existing:
+                print(f"--> [Tier 3: SoundCloud] Descarga verificada: {found_existing}")
 
     # Step 3: Strict Full-Length Verification Gate & Library Persistence
     if found_existing and is_valid_full_song(found_existing):
@@ -508,7 +679,8 @@ def download_or_resolve_song(title="", artist="", query="", cover_url="", previe
             except Exception: pass
         return {
             "status": "error",
-            "message": "No se pudo obtener el archivo de audio completo (> 1.5 MB, > 120s)"
+            "code": "no_exact_match",
+            "message": "No se encontró el audio exacto"
         }
 
 
@@ -1031,7 +1203,8 @@ class MusicHandler(http.server.SimpleHTTPRequestHandler):
                     artist=params.get('artist', ''),
                     query=params.get('query', ''),
                     cover_url=params.get('cover_url', ''),
-                    preview_url=params.get('preview_url', '')
+                    preview_url=params.get('preview_url', ''),
+                    duration_s=params.get('duration_s', 0)
                 )
                 if res.get("status") == "success":
                     self.send_json(res)
