@@ -343,7 +343,12 @@ def download_or_resolve_song(title="", artist="", query="", cover_url="", previe
         return None
 
     out_template = os.path.join(SONGS_DIR, f"{base_name}.%(ext)s")
-    cookies_path = os.path.join(BASE_DIR, "cookies.txt")
+    cookies_path = os.environ.get("YTDLP_COOKIES_FILE", "").strip()
+    if not cookies_path:
+        default_cookies = os.path.join(BASE_DIR, "cookies.txt")
+        if os.path.exists(default_cookies):
+            cookies_path = default_cookies
+    has_cookies = bool(cookies_path and os.path.exists(cookies_path))
 
     # --- TIER 2: YouTube with JS runtime (Node.js / Deno) ---
     if not found_existing:
@@ -352,7 +357,7 @@ def download_or_resolve_song(title="", artist="", query="", cover_url="", previe
             "yt-dlp", "--no-warnings", "--js-runtimes", "node,deno",
             "--match-filter", "duration > 120"
         ]
-        if os.path.exists(cookies_path):
+        if has_cookies:
             cmd1 += ["--cookies", cookies_path]
         cmd1 += [
             f"ytsearch1:{query} audio",
@@ -376,7 +381,7 @@ def download_or_resolve_song(title="", artist="", query="", cover_url="", previe
             "--extractor-args", "youtube:player_client=visionos,android,tv_embedded",
             "--match-filter", "duration > 120"
         ]
-        if os.path.exists(cookies_path):
+        if has_cookies:
             cmd2 += ["--cookies", cookies_path]
         cmd2 += [
             f"ytsearch1:{query}",
@@ -737,6 +742,11 @@ def background_worker_loop():
 
 
 class MusicHandler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {
+        **http.server.SimpleHTTPRequestHandler.extensions_map,
+        '.webp': 'image/webp',
+    }
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=BASE_DIR, **kwargs)
 

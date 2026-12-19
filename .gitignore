@@ -4,5 +4,8 @@ __pycache__/
 Thumbs.db
 scratch/
 .agents/
+cookies.txt
+*.cookies.txt
+
 
 
