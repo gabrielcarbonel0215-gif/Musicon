@@ -14,6 +14,10 @@
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=2">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://aac.saavncdn.com" crossorigin>
+  <link rel="dns-prefetch" href="https://c.saavncdn.com">
+  <link rel="dns-prefetch" href="https://api.deezer.com">
+  <link rel="dns-prefetch" href="https://itunes.apple.com">
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
   <style>
     /* ============================================================
@@ -1055,6 +1059,93 @@
     .empty-state-emoji { font-size: 32px; }
     .empty-state-title { margin: 0; font-size: 15px; font-weight: 900; color: var(--text-main); }
     .empty-state-desc { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--text-muted); max-width: 340px; }
+
+    /* Search UX: quick chips, status bar, skeleton, instant badges */
+    .search-status-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 4px 2px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      min-height: 18px;
+    }
+    .search-status-bar.hidden { display: none; }
+    .search-quick-chips {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+      margin: 2px 0 12px;
+    }
+    .search-quick-chips.hidden { display: none; }
+    .search-quick-label {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-right: 2px;
+    }
+    .search-chip {
+      border: 1px solid rgba(91, 168, 224, 0.25);
+      background: rgba(255, 255, 255, 0.85);
+      color: var(--text-main);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+    }
+    .search-chip:hover {
+      background: rgba(145, 202, 245, 0.22);
+      border-color: rgba(91, 168, 224, 0.55);
+      transform: translateY(-1px);
+    }
+    .track-title-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .track-badge {
+      flex-shrink: 0;
+      font-size: 10px;
+      font-weight: 800;
+      line-height: 1;
+      padding: 3px 6px;
+      border-radius: 999px;
+      letter-spacing: 0.02em;
+    }
+    .track-badge.local {
+      background: rgba(68, 189, 137, 0.14);
+      color: #1f8f61;
+    }
+    .track-badge.fast {
+      background: rgba(91, 168, 224, 0.16);
+      color: #2b73aa;
+    }
+    .search-skeleton-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.55);
+      margin-bottom: 6px;
+    }
+    .skel-box {
+      border-radius: 10px;
+      background: linear-gradient(90deg, rgba(210, 229, 246, 0.35) 25%, rgba(235, 245, 255, 0.75) 50%, rgba(210, 229, 246, 0.35) 75%);
+      background-size: 200% 100%;
+      animation: skelShimmer 1.2s ease-in-out infinite;
+    }
+    @keyframes skelShimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
 
     /* Active Download Progress Card */
     .active-dl-card {
@@ -2391,7 +2482,7 @@
             <span id="topbar-title" class="topbar-title">Inicio</span>
             <div id="topbar-search-box" class="topbar-search-wrap hidden">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16" y2="16"></line></svg>
-              <input id="main-search-input" type="text" placeholder="Buscar canciones, artistas o álbumes..." autocomplete="off">
+              <input id="main-search-input" type="text" placeholder="Buscar canciones o artistas..." autocomplete="off">
               <button id="btn-clear-search" class="topbar-clear-btn" title="Limpiar búsqueda">✕</button>
             </div>
           </div>
@@ -2463,6 +2554,8 @@
             <button data-cat="artistas" class="search-tab-pill filter-pill">Artistas</button>
             <button data-cat="albumes" class="search-tab-pill filter-pill">Álbumes</button>
           </div>
+          <div id="search-quick-chips" class="search-quick-chips hidden"></div>
+          <div id="search-status-bar" class="search-status-bar hidden"></div>
           <div id="search-results-list" class="track-list"></div>
         </section>
 
@@ -4618,20 +4711,122 @@
       if (coverCard) coverCard.classList.toggle('is-paused', !isPlaying && !isStreamLoading);
     }
 
+    const RESOLVED_STREAM_CACHE_TTL_MS = 30 * 60 * 1000;
+    const resolvedStreamCache = new Map();
+    let activeDirectProxyFallback = null;
+
+    function makeClientStreamKey(track) {
+      if (!track) return '';
+      const t = String(track.title || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+      const a = String(track.artist || '').toLowerCase().split(/[&,;/]|feat\.?|ft\.?/i)[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+      return `${t}|${a}`;
+    }
+
+    function getCachedResolvedStream(track) {
+      const k = makeClientStreamKey(track);
+      if (!k) return null;
+      const entry = resolvedStreamCache.get(k);
+      if (!entry) return null;
+      if (Date.now() > entry.expiresAt) {
+        resolvedStreamCache.delete(k);
+        return null;
+      }
+      return entry;
+    }
+
+    function setCachedResolvedStream(track, streamUrl, proxyUrl, source, isDirect) {
+      const k = makeClientStreamKey(track);
+      if (!k || !streamUrl) return;
+      if (resolvedStreamCache.size > 120) {
+        const firstKey = resolvedStreamCache.keys().next().value;
+        resolvedStreamCache.delete(firstKey);
+      }
+      resolvedStreamCache.set(k, {
+        streamUrl,
+        proxyUrl: proxyUrl || streamUrl,
+        source: source || 'stream',
+        direct: Boolean(isDirect),
+        expiresAt: Date.now() + RESOLVED_STREAM_CACHE_TTL_MS
+      });
+    }
+
+    function buildResolvePayload(track) {
+      return {
+        title: track.title,
+        artist: track.artist,
+        duration_s: Math.round(track.duration_s || parseDurationSec(track.duration)),
+        saavn_id: track.saavn_id || '',
+        yt_id: track.yt_id || ''
+      };
+    }
+
+    const inFlightWarmups = new Map();
+    function warmTrackStream(track) {
+      if (!track || !track.title) return Promise.resolve(null);
+      if (track.is_local || (track.audioUrl && track.audioUrl.includes('/api/audio/'))) return Promise.resolve(null);
+      const cached = getCachedResolvedStream(track);
+      if (cached) return Promise.resolve(cached);
+      const k = makeClientStreamKey(track);
+      if (!k) return Promise.resolve(null);
+      if (inFlightWarmups.has(k)) return inFlightWarmups.get(k);
+      const p = fetch(`${SERVER_URL}/api/resolve_stream`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(buildResolvePayload(track))
+      })
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+          if (!data || data.status !== 'success' || !data.stream_url) return null;
+          const sUrl = data.stream_url.startsWith('http') ? data.stream_url : `${SERVER_URL}${data.stream_url}`;
+          const pUrl = data.proxy_url ? (data.proxy_url.startsWith('http') ? data.proxy_url : `${SERVER_URL}${data.proxy_url}`) : sUrl;
+          setCachedResolvedStream(track, sUrl, pUrl, data.source, data.direct);
+          return getCachedResolvedStream(track);
+        })
+        .catch(() => null)
+        .finally(() => { inFlightWarmups.delete(k); });
+      inFlightWarmups.set(k, p);
+      return p;
+    }
+
+    function warmTopSearchResults(list) {
+      if (!Array.isArray(list) || list.length === 0) return;
+      let warmed = 0;
+      for (const item of list) {
+        if (warmed >= 2) break;
+        if (!item || item.is_local || (item.audioUrl && item.audioUrl.includes('/api/audio/'))) continue;
+        if (item.saavn_id) {
+          warmTrackStream(item);
+          warmed++;
+        }
+      }
+    }
+
     function prefetchNextTrack() {
       if (!currentTracksList || currentTracksList.length < 2) return;
       const nextTrack = currentTracksList[computeNextQueueIndex(false)];
-      if (!nextTrack || (nextTrack.audioUrl && nextTrack.audioUrl.includes('/api/audio/'))) return;
-      fetch(`${SERVER_URL}/api/resolve_stream`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: nextTrack.title,
-          artist: nextTrack.artist,
-          duration_s: parseDurationSec(nextTrack.duration)
-        })
-      }).catch(() => {});
+      warmTrackStream(nextTrack);
     }
+
+    audio.addEventListener('error', () => {
+      if (activeDirectProxyFallback && audio.src !== activeDirectProxyFallback.proxyUrl && activeDirectProxyFallback.reqId === currentPlayRequestId) {
+        const fbUrl = activeDirectProxyFallback.proxyUrl;
+        const fbReqId = activeDirectProxyFallback.reqId;
+        activeDirectProxyFallback = null;
+        audio.src = fbUrl;
+        audio.play().then(() => {
+          if (fbReqId !== currentPlayRequestId) return;
+          isStreamLoading = false;
+          isPlaying = true;
+          updatePlayerUI(currentTrack);
+          detailDownloadStatus.textContent = '';
+        }).catch(() => {
+          if (fbReqId !== currentPlayRequestId) return;
+          isStreamLoading = false;
+          isPlaying = false;
+          updatePlayButtonsState();
+        });
+      }
+    });
 
     function updatePlayerUI(track) {
       currentTrack = track;
@@ -4684,6 +4879,7 @@
     async function loadAndPlayTrack(track) {
       currentTrack = track;
       const reqId = ++currentPlayRequestId;
+      activeDirectProxyFallback = null;
       const idx = currentTracksList.findIndex(t => isSameTrack(t, track));
       if (idx >= 0) currentTrackIndex = idx;
       computeNextQueueIndex(true);
@@ -4696,11 +4892,13 @@
       mobileMiniProgressFill.style.width = '0%';
       updatePlayerUI(track);
 
-      // 1. Check if track exists in server downloads
+      // 1. Check if track exists in server downloads (accent-insensitive primary artist match!)
+      const reqTNorm = normSearchText(track.title);
+      const reqANorm = primaryArtistNorm(track.artist);
       const foundInServer = serverDownloads.find(s =>
         (s.file && (s.file === track.file || s.audioUrl === track.audioUrl)) ||
-        (s.title && track.title && s.title.toLowerCase().trim() === track.title.toLowerCase().trim() &&
-         s.artist && track.artist && s.artist.toLowerCase().trim() === track.artist.toLowerCase().trim())
+        (s.title && reqTNorm && normSearchText(s.title) === reqTNorm &&
+         s.artist && reqANorm && primaryArtistNorm(s.artist) === reqANorm)
       );
       if (foundInServer) {
         track.audioUrl = foundInServer.audioUrl;
@@ -4734,27 +4932,101 @@
         return;
       }
 
+      // 2b. Client-side resolved stream cache (0ms replay / prefetched Next / warmed search hit!)
+      const cachedStream = getCachedResolvedStream(track);
+      if (cachedStream && cachedStream.streamUrl) {
+        isStreamLoading = true;
+        updatePlayButtonsState();
+        detailDownloadStatus.textContent = '';
+        if (cachedStream.direct && cachedStream.proxyUrl && cachedStream.proxyUrl !== cachedStream.streamUrl) {
+          activeDirectProxyFallback = { proxyUrl: cachedStream.proxyUrl, reqId };
+        }
+        audio.src = cachedStream.streamUrl;
+        audio.play().then(() => {
+          if (reqId !== currentPlayRequestId) return;
+          isStreamLoading = false;
+          isPlaying = true;
+          updatePlayerUI(track);
+          setTimeout(prefetchNextTrack, 1200);
+        }).catch(e => {
+          if (reqId !== currentPlayRequestId) return;
+          if (e && e.name === 'AbortError') return;
+          // Cached URL may have expired; clear and retry fresh once!
+          resolvedStreamCache.delete(makeClientStreamKey(track));
+          if (!track._retriedFresh) {
+            track._retriedFresh = true;
+            loadAndPlayTrack(track);
+            return;
+          }
+          delete track._retriedFresh;
+          isStreamLoading = false;
+          isPlaying = false;
+          updatePlayButtonsState();
+        });
+        return;
+      }
+      delete track._retriedFresh;
+
       // 3. Instant full-length streaming (NO 30s preview, NO full download before play)
       audio.pause();
       isPlaying = false;
       isStreamLoading = true;
       updatePlayButtonsState();
-      detailDownloadStatus.textContent = 'Conectando stream completo...';
+      detailDownloadStatus.textContent = track.saavn_id ? 'Conectando audio rápido...' : 'Buscando audio completo...';
       if (window.CinnamorollEngine) window.CinnamorollEngine.setLoading();
 
       try {
-        await checkServer();
-        const durS = Math.round(parseDurationSec(track.duration));
-        const res = await fetch(`${SERVER_URL}/api/resolve_stream`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(18000),
-          body: JSON.stringify({
-            title: track.title,
-            artist: track.artist,
-            duration_s: durS
-          })
-        });
+        const pendingWarm = inFlightWarmups.get(makeClientStreamKey(track));
+        if (pendingWarm) {
+          const warmed = await pendingWarm;
+          if (reqId !== currentPlayRequestId) return;
+          if (warmed && warmed.streamUrl) {
+            if (warmed.direct && warmed.proxyUrl && warmed.proxyUrl !== warmed.streamUrl) {
+              activeDirectProxyFallback = { proxyUrl: warmed.proxyUrl, reqId };
+            }
+            audio.src = warmed.streamUrl;
+            audio.play().then(() => {
+              if (reqId !== currentPlayRequestId) return;
+              isStreamLoading = false;
+              isPlaying = true;
+              updatePlayerUI(track);
+              detailDownloadStatus.textContent = '';
+              setTimeout(prefetchNextTrack, 1200);
+            }).catch(e => {
+              if (reqId !== currentPlayRequestId) return;
+              isStreamLoading = false;
+              isPlaying = false;
+              updatePlayButtonsState();
+              if (e && e.name !== 'AbortError') showToast('Toca reproducir para iniciar', 'info');
+            });
+            return;
+          }
+        }
+        const bodyJson = JSON.stringify(buildResolvePayload(track));
+        let res = null;
+        try {
+          res = await fetch(`${SERVER_URL}/api/resolve_stream`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(15000),
+            body: bodyJson
+          });
+          if (res && res.ok) { serverActive = true; setServerBadge(true); }
+        } catch (firstErr) {
+          if (firstErr && (firstErr.name === 'TimeoutError' || firstErr.name === 'AbortError')) throw firstErr;
+          if (SERVER_URL !== CLOUD_URL) {
+            SERVER_URL = CLOUD_URL;
+            res = await fetch(`${SERVER_URL}/api/resolve_stream`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              signal: AbortSignal.timeout(15000),
+              body: bodyJson
+            });
+            if (res && res.ok) { serverActive = true; setServerBadge(true); }
+          } else {
+            throw firstErr;
+          }
+        }
 
         if (reqId !== currentPlayRequestId) return;
 
@@ -4776,8 +5048,16 @@
         const data = await res.json();
         if (reqId !== currentPlayRequestId) return;
         const streamUrl = data.stream_url.startsWith('http') ? data.stream_url : `${SERVER_URL}${data.stream_url}`;
+        const proxyUrl = data.proxy_url ? (data.proxy_url.startsWith('http') ? data.proxy_url : `${SERVER_URL}${data.proxy_url}`) : streamUrl;
         track.streamUrl = streamUrl;
-        if (data.source === 'local') track.audioUrl = streamUrl;
+        if (data.source === 'local') {
+          track.audioUrl = streamUrl;
+        } else {
+          setCachedResolvedStream(track, streamUrl, proxyUrl, data.source, data.direct);
+          if (data.direct && proxyUrl && proxyUrl !== streamUrl) {
+            activeDirectProxyFallback = { proxyUrl, reqId };
+          }
+        }
 
         audio.src = streamUrl;
         audio.play().then(() => {
@@ -4786,7 +5066,7 @@
           isPlaying = true;
           updatePlayerUI(track);
           detailDownloadStatus.textContent = '';
-          setTimeout(prefetchNextTrack, 1500);
+          setTimeout(prefetchNextTrack, 1200);
         }).catch(e => {
           if (reqId !== currentPlayRequestId) return;
           isStreamLoading = false;
@@ -4988,9 +5268,11 @@
               query: `${track.title} ${track.artist}`,
               title: track.title,
               artist: track.artist,
-              duration_s: parseDurationSec(track.duration),
+              duration_s: Math.round(track.duration_s || parseDurationSec(track.duration)),
               cover_url: track.fallback || track.cover || '',
-              preview_url: track.preview || ''
+              preview_url: track.preview || '',
+              saavn_id: track.saavn_id || '',
+              yt_id: track.yt_id || ''
             })
           });
           if (resp.ok) {
@@ -5101,6 +5383,11 @@
     function createTrackRow(item, idx, listRef, showDownloadSave = false) {
       const fav = isTrackFavorite(item);
       const isActive = isSameTrack(item, currentTrack);
+      const isLocalTrack = Boolean(item.is_local || (item.audioUrl && item.audioUrl.includes('/api/audio/')));
+      const isFastTrack = !isLocalTrack && Boolean(item.saavn_id || item.instant);
+      const badgeHtml = isLocalTrack
+        ? '<span class="track-badge local" title="Disponible al instante">Local</span>'
+        : (isFastTrack ? '<span class="track-badge fast" title="Carga rápida">⚡</span>' : '');
       const row = document.createElement('div');
       row.className = `track-row${isActive ? ' active' : ''}`;
       row.innerHTML = `
@@ -5108,7 +5395,10 @@
         <div class="track-main" title="Reproducir">
           <img src="${escapeHtml(item.cover)}" alt="${escapeHtml(item.title)}" class="track-cover" onerror="this.onerror=null;this.src='${escapeHtml(item.fallback || item.cover || 'logos/Fix_You.jpg')}'">
           <div class="track-text">
-            <h5 class="track-title">${escapeHtml(item.title)}</h5>
+            <div class="track-title-row">
+              <h5 class="track-title">${escapeHtml(item.title)}</h5>
+              ${badgeHtml}
+            </div>
             <p class="track-artist">${escapeHtml(item.artist)}</p>
           </div>
         </div>
@@ -5126,7 +5416,16 @@
         </div>
       `;
 
+      const warmHandler = () => {
+        if (item.saavn_id || item.yt_id || !item.is_local) warmTrackStream(item);
+      };
+      row.addEventListener('pointerdown', warmHandler, { passive: true });
+      row.addEventListener('mouseenter', warmHandler, { passive: true });
+
       row.querySelector('.track-main').addEventListener('click', () => {
+        if (currentNavTab === 'search' && mainSearchInput.value.trim().length >= 2) {
+          saveRecentSearch(mainSearchInput.value.trim());
+        }
         if (listRef) currentTracksList = listRef;
         currentTrackIndex = idx;
         loadAndPlayTrack(item);
@@ -5134,6 +5433,9 @@
 
       row.querySelector('.btn-row-play').addEventListener('click', (e) => {
         e.stopPropagation();
+        if (currentNavTab === 'search' && mainSearchInput.value.trim().length >= 2) {
+          saveRecentSearch(mainSearchInput.value.trim());
+        }
         if (listRef) currentTracksList = listRef;
         currentTrackIndex = idx;
         loadAndPlayTrack(item);
@@ -5244,40 +5546,203 @@
     });
 
     // ============================================================
-    // SEARCH ENGINE (REAL CATEGORY FILTERING: CANCIONES/ARTISTAS/ÁLBUMES)
+    // SEARCH ENGINE (FAST MULTI-SOURCE /api/search + INSTANT LOCAL + CACHE)
     // ============================================================
-    function searchiTunes(query, limit = 18, entity = 'song') {
-      return new Promise((resolve) => {
-        const callbackName = 'jsonp_search_' + Math.round(100000 * Math.random());
-        const script = document.createElement('script');
-        script.src = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=${entity}&limit=${limit}&callback=${callbackName}`;
-        const timer = setTimeout(() => { cleanup(); resolve([]); }, 4500);
-        function cleanup() {
-          clearTimeout(timer);
-          delete window[callbackName];
-          if (script.parentNode) script.parentNode.removeChild(script);
-        }
-        window[callbackName] = function(data) {
-          cleanup();
-          if (data && data.results) {
-            const mapped = data.results.map(r => ({
-              title: r.trackName || r.collectionName || query,
-              artist: r.artistName || '',
-              album: r.collectionName || 'Single',
-              year: r.releaseDate ? r.releaseDate.substring(0, 4) : '2024',
-              duration: r.trackTimeMillis ? formatTime(r.trackTimeMillis / 1000) : '3:30',
-              cover: r.artworkUrl100 ? r.artworkUrl100.replace('100x100bb', '600x600bb') : 'logos/Fix_You.jpg',
-              fallback: r.artworkUrl100 ? r.artworkUrl100.replace('100x100bb', '600x600bb') : 'logos/Fix_You.jpg',
-              preview: r.previewUrl || ''
-            }));
-            resolve(mapped);
-          } else {
-            resolve([]);
-          }
-        };
-        script.onerror = () => { cleanup(); resolve([]); };
-        document.body.appendChild(script);
+    const SEARCH_CACHE_TTL_MS = 10 * 60 * 1000;
+    const searchResultCache = new Map();
+    const QUICK_SUGGESTIONS = ['Bad Bunny', 'Bandalos Chinos', 'Coldplay', 'Adrián Bello', 'Dua Lipa', 'The Marías'];
+    let recentSearches = [];
+    try {
+      recentSearches = JSON.parse(localStorage.getItem('cinnamoroll_recent_searches') || '[]');
+      if (!Array.isArray(recentSearches)) recentSearches = [];
+    } catch (e) { recentSearches = []; }
+    let currentSearchReqId = 0;
+    let activeSearchAbort = null;
+    let lastSearchResults = PLAYLIST_SONGS;
+
+    function normSearchText(text) {
+      return String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    }
+
+    function saveRecentSearch(q) {
+      const clean = (q || '').trim();
+      if (clean.length < 2) return;
+      recentSearches = [clean, ...recentSearches.filter(x => x.toLowerCase() !== clean.toLowerCase())].slice(0, 6);
+      try { localStorage.setItem('cinnamoroll_recent_searches', JSON.stringify(recentSearches)); } catch (e) {}
+    }
+
+    function setSearchStatus(text, loading = false) {
+      const bar = document.getElementById('search-status-bar');
+      if (!bar) return;
+      if (!text) {
+        bar.classList.add('hidden');
+        bar.innerHTML = '';
+        return;
+      }
+      bar.classList.remove('hidden');
+      bar.innerHTML = loading ? `${spinnerSvg(13)} <span>${escapeHtml(text)}</span>` : `<span>${escapeHtml(text)}</span>`;
+    }
+
+    function renderSearchQuickChips(show) {
+      const box = document.getElementById('search-quick-chips');
+      if (!box) return;
+      if (!show) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
+      const hasRecent = recentSearches.length > 0;
+      const list = hasRecent ? recentSearches : QUICK_SUGGESTIONS;
+      const label = hasRecent ? 'Recientes' : 'Sugeridos';
+      box.innerHTML = `<span class="search-quick-label">${label}</span>` +
+        list.map(term => `<button type="button" class="search-chip" data-chip="${escapeHtml(term)}">${escapeHtml(term)}</button>`).join('');
+      box.classList.remove('hidden');
+      box.querySelectorAll('.search-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const val = btn.getAttribute('data-chip') || '';
+          mainSearchInput.value = val;
+          saveRecentSearch(val);
+          doSearch(val);
+        });
       });
+    }
+
+    function renderSearchSkeleton(count = 5) {
+      const container = document.getElementById('search-results-list');
+      if (!container) return;
+      let html = '';
+      for (let i = 0; i < count; i++) {
+        html += `
+          <div class="search-skeleton-row">
+            <div class="skel-box" style="width:44px;height:44px;flex-shrink:0;"></div>
+            <div style="flex:1;display:flex;flex-direction:column;gap:7px;">
+              <div class="skel-box" style="height:12px;width:${52 + (i % 3) * 14}%;"></div>
+              <div class="skel-box" style="height:10px;width:${34 + (i % 2) * 18}%;"></div>
+            </div>
+          </div>`;
+      }
+      container.innerHTML = html;
+    }
+
+    const FALLBACK_JUNK_WORDS = [
+      'karaoke', 'lullaby', 'rockabye baby', 'twinkle twinkle little rock star',
+      'piano tribute', 'tribute to', 'music box', '8-bit', '16-bit', '16 bit',
+      'in the style of', 'en el estilo de', 'pistas con exitos', 'pista con exitos',
+      'emulation', 'string quartet', 'performance track', 'demonstration vocals',
+      'made famous', 'estudio k l'
+    ];
+
+    function primaryArtistNorm(artist) {
+      const first = String(artist || '').split(/[&,;/]|feat\.?|ft\.?/i)[0];
+      return normSearchText(first);
+    }
+
+    function isFallbackJunk(query, title, artist, album) {
+      const qn = normSearchText(query);
+      const hay = normSearchText(`${title || ''} ${artist || ''} ${album || ''}`);
+      return FALLBACK_JUNK_WORDS.some(w => {
+        const wn = normSearchText(w);
+        return hay.includes(wn) && !qn.includes(wn);
+      });
+    }
+
+    async function searchiTunesFallback(query, limit = 25, signal = undefined) {
+      try {
+        const url = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&country=PE&limit=${limit}`;
+        const resp = await fetch(url, { signal });
+        if (!resp.ok) return [];
+        const data = await resp.json();
+        if (!data || !Array.isArray(data.results)) return [];
+        const qn = normSearchText(query);
+        const mapped = data.results.map(r => ({
+          title: r.trackName || r.collectionName || query,
+          artist: r.artistName || '',
+          album: r.collectionName || 'Single',
+          year: r.releaseDate ? r.releaseDate.substring(0, 4) : '2024',
+          duration_s: r.trackTimeMillis ? Math.round(r.trackTimeMillis / 1000) : 210,
+          duration: r.trackTimeMillis ? formatTime(r.trackTimeMillis / 1000) : '3:30',
+          cover: r.artworkUrl100 ? r.artworkUrl100.replace('100x100bb', '600x600bb') : 'logos/Fix_You.jpg',
+          fallback: r.artworkUrl100 ? r.artworkUrl100.replace('100x100bb', '600x600bb') : 'logos/Fix_You.jpg',
+          preview: r.previewUrl || '',
+          is_local: false,
+          instant: false,
+          source_hint: 'itunes'
+        })).filter(it => !isFallbackJunk(query, it.title, it.artist, it.album));
+        const qTokens = qn.split(' ').filter(Boolean);
+        mapped.sort((a, b) => {
+          const scoreItem = (x) => {
+            const nt = normSearchText(x.title);
+            const na = primaryArtistNorm(x.artist);
+            let s = 0;
+            if (nt === qn) s += 100;
+            else if (nt.includes(qn)) s += 50;
+            const hay = `${nt} ${normSearchText(x.artist)}`;
+            const matched = qTokens.filter(t => hay.includes(t)).length;
+            s += matched * 20;
+            if (qTokens.some(t => na.includes(t))) s += 15;
+            return s;
+          };
+          return scoreItem(b) - scoreItem(a);
+        });
+        return mapped.slice(0, 18);
+      } catch (e) {
+        return [];
+      }
+    }
+
+    async function searchServerUnified(query, cat = 'canciones', limit = 22, signal = undefined) {
+      const params = new URLSearchParams({ q: query, cat, limit: String(limit) });
+      const resp = await fetch(`${SERVER_URL}/api/search?${params.toString()}`, { signal });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      return await resp.json();
+    }
+
+    function filterLocalPool(query) {
+      const nq = normSearchText(query);
+      if (!nq) return [];
+      const qTokens = nq.split(' ').filter(Boolean);
+      const out = [];
+      getDiscoveryPool().forEach(s => {
+        const hay = normSearchText(`${s.title || ''} ${s.artist || ''} ${s.album || ''}`);
+        if (!(hay.includes(nq) || qTokens.every(t => hay.includes(t)))) return;
+        const cand = {
+          ...s,
+          is_local: Boolean(s.is_local || (s.audioUrl && s.audioUrl.includes('/api/audio/'))),
+          instant: true
+        };
+        const tKey = normSearchText(cand.title);
+        const aKey = primaryArtistNorm(cand.artist);
+        const dup = out.find(e => normSearchText(e.title) === tKey && primaryArtistNorm(e.artist) === aKey);
+        if (!dup) out.push(cand);
+      });
+      return out;
+    }
+
+    function mergeSearchWithLocal(remoteList, localList) {
+      const combined = [];
+      remoteList.forEach(item => {
+        const tKey = normSearchText(item.title);
+        const aKey = primaryArtistNorm(item.artist);
+        const dupIdx = combined.findIndex(c => normSearchText(c.title) === tKey && primaryArtistNorm(c.artist) === aKey && Math.abs((c.duration_s || 0) - (item.duration_s || 0)) <= 35);
+        if (dupIdx < 0) combined.push(item);
+      });
+      localList.forEach(lm => {
+        const lmT = normSearchText(lm.title);
+        const lmA = primaryArtistNorm(lm.artist);
+        const existingIdx = combined.findIndex(c => normSearchText(c.title) === lmT && primaryArtistNorm(c.artist) === lmA);
+        if (existingIdx >= 0) {
+          combined[existingIdx] = {
+            ...combined[existingIdx],
+            audioUrl: lm.audioUrl || combined[existingIdx].audioUrl,
+            file: lm.file || combined[existingIdx].file,
+            is_local: Boolean(lm.is_local || combined[existingIdx].is_local),
+            instant: true
+          };
+        } else {
+          combined.unshift(lm);
+        }
+      });
+      return combined;
     }
 
     function renderSearchRows(songs, mode = 'canciones') {
@@ -5325,38 +5790,125 @@
       songs.forEach((song, idx) => container.appendChild(createTrackRow(song, idx, songs, false)));
     }
 
-    async function doSearch(query) {
+    async function doSearch(query, opts = {}) {
       const q = (query || '').trim();
+      const reqId = ++currentSearchReqId;
+      if (activeSearchAbort) {
+        try { activeSearchAbort.abort(); } catch (e) {}
+        activeSearchAbort = null;
+      }
+
       if (!q) {
+        lastSearchResults = PLAYLIST_SONGS;
+        renderSearchQuickChips(true);
+        setSearchStatus('');
         renderSearchRows(PLAYLIST_SONGS, currentSearchCat);
         return;
       }
-      const localMatches = getDiscoveryPool().filter(s =>
-        (s.title || '').toLowerCase().includes(q.toLowerCase()) ||
-        (s.artist || '').toLowerCase().includes(q.toLowerCase()) ||
-        (s.album || '').toLowerCase().includes(q.toLowerCase())
-      );
-      const results = await searchiTunes(q, 18, 'song');
-      const combined = [...results];
-      localMatches.forEach(lm => {
-        if (!combined.some(c => c.title.toLowerCase() === lm.title.toLowerCase() && c.artist.toLowerCase() === lm.artist.toLowerCase())) {
-          combined.unshift(lm);
+
+      renderSearchQuickChips(false);
+
+      // Tab switch reuse: if we already have fresh results for this exact query, re-render instantly
+      const cacheKey = `${normSearchText(q)}`;
+      const cached = searchResultCache.get(cacheKey);
+      if (cached && Date.now() < cached.expiresAt) {
+        lastSearchResults = cached.results;
+        setSearchStatus(`${cached.results.length} resultado${cached.results.length === 1 ? '' : 's'} · al instante`);
+        renderSearchRows(cached.results, currentSearchCat);
+        return;
+      }
+
+      // 1. Show instant local matches immediately (0ms!)
+      const localMatches = filterLocalPool(q);
+      if (localMatches.length > 0) {
+        lastSearchResults = localMatches;
+        renderSearchRows(localMatches, currentSearchCat);
+        setSearchStatus('Buscando más canciones...', true);
+      } else if (q.length >= 2) {
+        renderSearchSkeleton(5);
+        setSearchStatus('Buscando música...', true);
+      }
+
+      if (q.length < 2) {
+        setSearchStatus(localMatches.length ? `${localMatches.length} en tu biblioteca` : '');
+        if (!localMatches.length) renderSearchRows([], currentSearchCat);
+        return;
+      }
+
+      // 2. Fast multi-source search via backend /api/search (with direct iTunes PE fallback)
+      const controller = new AbortController();
+      activeSearchAbort = controller;
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      const t0 = performance.now();
+
+      let finalList = null;
+      let elapsedLabel = '';
+      try {
+        const data = await searchServerUnified(q, currentSearchCat, 22, controller.signal);
+        if (reqId !== currentSearchReqId) return;
+        if (data && Array.isArray(data.results)) {
+          serverActive = true;
+          setServerBadge(true);
+          finalList = mergeSearchWithLocal(data.results, localMatches);
+          const ms = typeof data.elapsed_ms === 'number' ? data.elapsed_ms : Math.round(performance.now() - t0);
+          elapsedLabel = ms < 100 ? 'al instante' : `${(ms / 1000).toFixed(1)}s`;
         }
-      });
-      renderSearchRows(combined, currentSearchCat);
+      } catch (err) {
+        if (reqId !== currentSearchReqId) return;
+        if (err && err.name === 'AbortError' && reqId !== currentSearchReqId) return;
+        // Graceful fallback to direct iTunes PE fetch
+        const fbCtrl = new AbortController();
+        const fbTimer = setTimeout(() => fbCtrl.abort(), 4000);
+        const fbResults = await searchiTunesFallback(q, 18, fbCtrl.signal);
+        clearTimeout(fbTimer);
+        if (reqId !== currentSearchReqId) return;
+        finalList = mergeSearchWithLocal(fbResults, localMatches);
+        elapsedLabel = `${((performance.now() - t0) / 1000).toFixed(1)}s`;
+      } finally {
+        clearTimeout(timeoutId);
+        if (activeSearchAbort === controller) activeSearchAbort = null;
+      }
+
+      if (reqId !== currentSearchReqId) return;
+      finalList = finalList || localMatches;
+      lastSearchResults = finalList;
+      if (finalList.length > 0) {
+        if (searchResultCache.size > 60) {
+          const oldest = searchResultCache.keys().next().value;
+          searchResultCache.delete(oldest);
+        }
+        searchResultCache.set(cacheKey, { results: finalList, expiresAt: Date.now() + SEARCH_CACHE_TTL_MS });
+      }
+      setSearchStatus(
+        finalList.length > 0
+          ? `${finalList.length} resultado${finalList.length === 1 ? '' : 's'}${elapsedLabel ? ' · ' + elapsedLabel : ''}`
+          : ''
+      );
+      renderSearchRows(finalList, currentSearchCat);
+      setTimeout(() => warmTopSearchResults(finalList), 40);
     }
 
     let searchDebounce = null;
     mainSearchInput.addEventListener('input', (e) => {
       clearTimeout(searchDebounce);
-      searchDebounce = setTimeout(() => doSearch(e.target.value), 350);
+      const val = e.target.value;
+      if (!val.trim()) {
+        doSearch('');
+        return;
+      }
+      searchDebounce = setTimeout(() => doSearch(val), 200);
     });
     mainSearchInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { clearTimeout(searchDebounce); doSearch(e.target.value); }
+      if (e.key === 'Enter') {
+        clearTimeout(searchDebounce);
+        saveRecentSearch(mainSearchInput.value);
+        doSearch(mainSearchInput.value);
+      }
     });
     document.getElementById('btn-clear-search').addEventListener('click', () => {
+      clearTimeout(searchDebounce);
       mainSearchInput.value = '';
-      renderSearchRows(PLAYLIST_SONGS, currentSearchCat);
+      doSearch('');
       mainSearchInput.focus();
     });
 
@@ -5365,7 +5917,12 @@
         document.querySelectorAll('.search-tab-pill').forEach(p => p.classList.remove('active'));
         pill.classList.add('active');
         currentSearchCat = pill.getAttribute('data-cat');
-        doSearch(mainSearchInput.value);
+        // Instant regrouping from current results without re-fetching!
+        if (!mainSearchInput.value.trim()) {
+          renderSearchRows(PLAYLIST_SONGS, currentSearchCat);
+        } else {
+          renderSearchRows(lastSearchResults, currentSearchCat);
+        }
       });
     });
 
@@ -5477,13 +6034,14 @@
     // ============================================================
     updateSidebarCounts();
     renderHomeCards(false);
+    renderSearchQuickChips(true);
     renderSearchRows(PLAYLIST_SONGS, 'canciones');
     updatePlayerUI(initialTrack);
     checkServer().then(() => loadServerDownloads());
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=15').then(reg => reg.update()).catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=18').then(reg => reg.update()).catch(() => {});
       });
       navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload());
     }
