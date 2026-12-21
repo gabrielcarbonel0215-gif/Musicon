@@ -1,13 +1,15 @@
 {
+  "id": "/",
   "name": "Cinnamoroll Music",
   "short_name": "Cinnamoroll",
-  "description": "Tu musica, siempre contigo - Cinnamoroll Music",
+  "description": "Tu música, siempre contigo — reproductor rápido para Android",
+  "categories": ["music", "entertainment"],
   "start_url": "/?pwa=1",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f4f8fe",
-  "theme_color": "#f4f8fe",
+  "background_color": "#eef5fe",
+  "theme_color": "#eef5fe",
   "icons": [
     {
       "src": "/assets/icon-192.png?v=2",

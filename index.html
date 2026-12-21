@@ -2,8 +2,10 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#eef5fe">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="description" content="Cinnamoroll Music — reproductor de música rápido y profesional diseñado para Android.">
+  <meta name="color-scheme" content="light">
+  <meta id="meta-theme-color" name="theme-color" content="#eef5fe">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -2400,6 +2402,587 @@
         align-items: center;
       }
     }
+
+    /* ============================================================
+       ANDROID-DEDICATED PROFESSIONAL LAYER (MATERIAL 3 / ONE-HANDED)
+       ============================================================ */
+    button, a, nav, header, .track-row, .media-card, .quick-pick-card, .filter-pill, .search-chip {
+      touch-action: manipulation;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    input, textarea {
+      -webkit-user-select: text;
+      user-select: text;
+    }
+
+    /* Crisp vector icon badge for empty states */
+    .empty-state-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 18px;
+      background: linear-gradient(145deg, #e7f2ff 0%, #f5faff 100%);
+      border: 1px solid rgba(76, 138, 230, 0.16);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+      box-shadow: 0 8px 20px rgba(72, 127, 214, 0.1);
+      margin-bottom: 4px;
+    }
+    .empty-state-icon svg {
+      width: 24px;
+      height: 24px;
+    }
+
+    /* Animated 3-bar equalizer overlay on active track cover */
+    .track-cover-wrap {
+      position: relative;
+      flex-shrink: 0;
+      display: flex;
+    }
+    .eq-bars {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: rgba(20, 48, 86, 0.42);
+      backdrop-filter: blur(2px);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 2.5px;
+      padding-bottom: 14px;
+      pointer-events: none;
+    }
+    .eq-bars span {
+      width: 3px;
+      height: 14px;
+      border-radius: 999px;
+      background: #ffffff;
+      transform-origin: bottom;
+      animation: eqBounce 0.9s ease-in-out infinite;
+    }
+    .eq-bars span:nth-child(2) { animation-delay: 0.2s; height: 18px; }
+    .eq-bars span:nth-child(3) { animation-delay: 0.42s; height: 11px; }
+    .eq-bars.paused span { animation-play-state: paused; transform: scaleY(0.28); }
+    @keyframes eqBounce {
+      0%, 100% { transform: scaleY(0.32); }
+      50% { transform: scaleY(1); }
+    }
+
+    /* Ambient blurred cover backdrop inside Now Playing */
+    #detail-ambient-bg {
+      position: absolute;
+      inset: -12%;
+      background-size: cover;
+      background-position: center;
+      filter: blur(48px) saturate(150%);
+      opacity: 0.26;
+      transform: scale(1.1);
+      pointer-events: none;
+      z-index: 0;
+      transition: background-image 0.45s ease, opacity 0.45s ease;
+    }
+    #modal-song-detail .detail-inner {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Smooth sheet slide-up / drag-to-dismiss animation */
+    #modal-song-detail {
+      background-image: linear-gradient(180deg, rgba(235, 244, 255, 0.92) 0%, rgba(226, 239, 255, 0.95) 55%, rgba(242, 248, 255, 0.97) 100%), url('assets/img/detail-bg.jpg');
+      overflow: hidden;
+      will-change: transform, opacity;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+      animation: detailSheetEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #modal-song-detail.is-dragging {
+      transition: none;
+      animation: none;
+    }
+    #modal-song-detail.is-closing {
+      opacity: 0;
+      transform: translateY(100%);
+      pointer-events: none;
+    }
+    @keyframes detailSheetEnter {
+      from { opacity: 0.4; transform: translateY(100%); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Library Play All / Shuffle action bar */
+    .lib-action-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 2px 0 8px;
+      padding: 2px 0;
+    }
+    .lib-action-meta {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .lib-action-btns {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .lib-mini-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 800;
+      border: 1px solid rgba(76, 138, 230, 0.2);
+      background: rgba(255, 255, 255, 0.9);
+      color: var(--text-main);
+      box-shadow: 0 3px 10px rgba(72, 127, 214, 0.08);
+      transition: transform 0.14s var(--ease), background 0.14s;
+    }
+    .lib-mini-btn:active { transform: scale(0.95); }
+    .lib-mini-btn.primary {
+      background: var(--accent-grad);
+      color: #fff;
+      border-color: transparent;
+      box-shadow: 0 5px 14px rgba(76, 138, 230, 0.28);
+    }
+
+    /* Android PWA install banner (hidden on desktop where sidebar button exists) */
+    .android-install-banner {
+      display: none;
+    }
+
+    @media (max-width: 899px) {
+      :root {
+        --player-h: 64px;
+        --mobile-nav-h: 66px;
+      }
+
+      body {
+        overscroll-behavior-y: none;
+        background: linear-gradient(180deg, #e7f1ff 0%, #f4f8ff 36%, #f9fbff 100%);
+      }
+
+      /* Keyboard open optimization on Android Chrome */
+      body.keyboard-open #mobile-nav,
+      body.keyboard-open #player-bar {
+        transform: translateY(140%) !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+      }
+      body.keyboard-open .view-section {
+        padding-bottom: 24px !important;
+      }
+
+      /* Edge-to-edge sticky topbar */
+      #topbar {
+        padding: max(10px, env(safe-area-inset-top, 10px)) 16px 8px;
+        min-height: 60px;
+        gap: 10px;
+      }
+      .topbar-left {
+        flex: 1;
+        min-width: 0;
+        gap: 8px;
+      }
+      .topbar-search-wrap {
+        flex: 1;
+        height: 44px;
+        border-radius: 14px;
+        padding: 0 10px 0 13px;
+        background: rgba(255, 255, 255, 0.94);
+        border: 1px solid rgba(76, 138, 230, 0.2);
+        box-shadow: 0 4px 14px rgba(68, 118, 190, 0.08);
+      }
+      .topbar-search-wrap input {
+        font-size: 14.5px;
+      }
+      .topbar-search-wrap input::-webkit-search-cancel-button,
+      .topbar-search-wrap input::-webkit-search-decoration {
+        -webkit-appearance: none;
+        appearance: none;
+        display: none;
+      }
+      .topbar-clear-btn {
+        width: 28px;
+        height: 28px;
+        font-size: 13px;
+        border-radius: 50%;
+      }
+      #topbar-search-box:has(#main-search-input:placeholder-shown) #btn-clear-search {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      /* True edge-to-edge Android scroll container (no desktop scrollbar strip) */
+      #main-scroll {
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+      }
+      #main-scroll::-webkit-scrollbar {
+        display: none;
+      }
+
+      /* Fix horizontal snap carousel left/right inset padding on Android */
+      .cards-grid {
+        margin: 0 -18px;
+        padding: 4px 18px 8px;
+        width: calc(100% + 36px);
+        scroll-padding-inline: 18px;
+      }
+      .cards-grid > :first-child {
+        margin-left: 0;
+      }
+      .pills-row {
+        margin: 0 -18px;
+        padding: 0 18px 4px;
+        width: calc(100% + 36px);
+        scroll-padding-inline: 18px;
+      }
+      #screen-library > .section-head {
+        gap: 10px;
+      }
+      #btn-refresh-downloads {
+        padding: 7px 12px;
+        font-size: 12px;
+        border-radius: 999px;
+      }
+
+      /* Show subtle Android install banner when available */
+      .android-install-banner:not(.hidden) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 11px 13px;
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.92);
+        border: 1px solid rgba(76, 138, 230, 0.18);
+        box-shadow: 0 6px 18px rgba(72, 127, 214, 0.1);
+      }
+      .install-banner-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+      .install-banner-left img {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        flex-shrink: 0;
+      }
+      .install-banner-title {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 900;
+        color: var(--text-main);
+      }
+      .install-banner-sub {
+        margin: 1px 0 0;
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--text-muted);
+      }
+      .install-banner-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      /* Clean hero with dual one-handed actions */
+      .hero-banner {
+        padding: 18px 16px;
+        border-radius: 20px;
+        background: linear-gradient(135deg, #d3e7ff 0%, #ebf4ff 55%, #ffffff 100%);
+        border: 1px solid rgba(255, 255, 255, 0.95);
+        box-shadow: 0 10px 26px rgba(68, 120, 200, 0.13);
+      }
+      .hero-title {
+        font-size: 22px;
+        font-weight: 900;
+        letter-spacing: -0.03em;
+      }
+      .hero-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 8px;
+      }
+      #hero-btn-play, #hero-btn-shuffle {
+        min-height: 40px;
+        padding: 9px 16px;
+        font-size: 13px;
+        border-radius: 999px;
+      }
+      #hero-btn-shuffle {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      /* Crisp 44dp+ touch targets on mobile track rows */
+      .track-row {
+        padding: 10px 2px;
+        min-height: 68px;
+      }
+      .track-row:active {
+        background: rgba(76, 138, 230, 0.08);
+        border-radius: 12px;
+      }
+      .track-row.active {
+        padding: 10px 8px;
+        border-radius: 14px;
+        background: rgba(76, 138, 230, 0.09);
+      }
+      .track-cover {
+        width: 50px;
+        height: 50px;
+        border-radius: 11px;
+      }
+      .track-actions {
+        gap: 0;
+      }
+      .row-icon-btn {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+      }
+      .row-icon-btn:active {
+        background: rgba(76, 138, 230, 0.14);
+        transform: scale(0.92);
+      }
+
+      /* Floating Android mini-player with Play/Pause + Next */
+      #player-bar {
+        left: 10px;
+        right: 10px;
+        bottom: calc(var(--mobile-nav-h) + 8px + env(safe-area-inset-bottom, 0px));
+        height: var(--player-h);
+        padding: 0 8px 0 9px;
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.9);
+        backdrop-filter: blur(28px) saturate(190%);
+        -webkit-backdrop-filter: blur(28px) saturate(190%);
+        border: 1px solid rgba(255, 255, 255, 0.92);
+        box-shadow: 0 12px 32px rgba(45, 95, 165, 0.18), 0 1px 4px rgba(45, 95, 165, 0.08);
+        transition: transform 0.22s var(--ease), opacity 0.18s ease;
+        touch-action: pan-y;
+      }
+      #mini-btn-next {
+        display: inline-flex !important;
+        width: 38px;
+        height: 38px;
+        color: var(--text-main);
+        background: transparent;
+      }
+      #mini-btn-next:active {
+        background: var(--bg-chip);
+        transform: scale(0.9);
+      }
+      #bar-btn-favorite {
+        width: 36px;
+        height: 36px;
+      }
+      .ctrl-play-btn {
+        width: 42px;
+        height: 42px;
+        background: rgba(76, 138, 230, 0.12);
+        color: var(--accent-hover);
+      }
+      .ctrl-play-btn:active {
+        transform: scale(0.91);
+        background: rgba(76, 138, 230, 0.2);
+      }
+      .player-cover {
+        width: 46px;
+        height: 46px;
+        border-radius: 11px;
+      }
+      .player-title {
+        font-size: 13.5px;
+        font-weight: 900;
+      }
+      .player-artist {
+        font-size: 11.5px;
+      }
+
+      /* Material 3 pill-indicator bottom navigation bar */
+      #mobile-nav {
+        height: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom, 0px));
+        padding: 4px 10px env(safe-area-inset-bottom, 0px);
+        background: rgba(255, 255, 255, 0.92);
+        border-top: 0.5px solid rgba(33, 63, 102, 0.08);
+        box-shadow: 0 -4px 20px rgba(45, 95, 165, 0.06);
+        transition: transform 0.22s var(--ease), opacity 0.18s ease;
+      }
+      .mobile-nav-btn {
+        position: relative;
+        gap: 4px;
+        font-size: 11px;
+        font-weight: 800;
+        padding: 6px 4px 4px;
+      }
+      .mobile-nav-btn::before {
+        content: "";
+        position: absolute;
+        top: 2px;
+        width: 56px;
+        height: 30px;
+        border-radius: 999px;
+        background: var(--accent-soft);
+        opacity: 0;
+        transform: scaleX(0.6);
+        transition: opacity 0.2s var(--ease), transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+        z-index: 0;
+      }
+      .mobile-nav-btn svg,
+      .mobile-nav-btn span {
+        position: relative;
+        z-index: 1;
+      }
+      .mobile-nav-btn.active {
+        color: var(--accent-hover);
+      }
+      .mobile-nav-btn.active::before {
+        opacity: 1;
+        transform: scaleX(1);
+      }
+
+      /* Refined Now Playing Sheet */
+      .detail-header {
+        grid-template-columns: 88px 1fr 88px;
+        padding-top: 2px;
+      }
+      .detail-header-center {
+        font-size: 12px;
+        font-weight: 900;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: #466e9b;
+      }
+      .circle-glass-btn {
+        width: 40px;
+        height: 40px;
+        background: rgba(255, 255, 255, 0.78);
+        border: 1px solid rgba(255, 255, 255, 0.95);
+        box-shadow: 0 4px 12px rgba(55, 105, 175, 0.12);
+      }
+      .sheet-grabber {
+        width: 42px;
+        height: 4.5px;
+        margin: 2px auto 6px;
+        background: rgba(47, 87, 133, 0.24);
+      }
+      #detail-cover-card {
+        width: clamp(160px, min(30dvh, 66vw), 264px);
+        height: clamp(160px, min(30dvh, 66vw), 264px);
+        border-radius: 24px;
+        box-shadow: 0 18px 40px rgba(55, 105, 175, 0.28);
+        touch-action: pan-y;
+      }
+      #detail-cover-img {
+        border-radius: 19px;
+      }
+      #detail-title {
+        font-size: clamp(19px, 2.7dvh, 23px);
+        letter-spacing: -0.02em;
+      }
+      #detail-download-status:not(:empty) {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: rgba(76, 138, 230, 0.12);
+        color: var(--accent-hover);
+        margin-top: 4px;
+      }
+      #detail-audio-scrubber {
+        height: 6px;
+      }
+      #detail-audio-scrubber::-webkit-slider-thumb {
+        width: 18px;
+        height: 18px;
+        box-shadow: 0 2px 8px rgba(58, 119, 212, 0.4);
+        transition: transform 0.14s var(--ease);
+      }
+      #detail-audio-scrubber:active::-webkit-slider-thumb {
+        transform: scale(1.28);
+      }
+      .detail-controls {
+        gap: 14px;
+      }
+      .detail-ctrl-btn {
+        width: 44px;
+        height: 44px;
+        background: rgba(255, 255, 255, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.9);
+      }
+      .detail-play-btn {
+        width: 62px;
+        height: 62px;
+        border: none;
+        box-shadow: 0 10px 24px rgba(75, 135, 235, 0.38);
+      }
+      .detail-next-box {
+        background: rgba(255, 255, 255, 0.68);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border: 1px solid rgba(255, 255, 255, 0.88);
+        border-radius: 16px;
+        padding: 8px 10px;
+      }
+      #detail-next-card {
+        background: rgba(235, 244, 255, 0.75);
+        border: 1px solid rgba(190, 218, 252, 0.7);
+      }
+      .detail-next-label {
+        font-size: 10.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #5278a3;
+      }
+
+      /* Toast positioning crisp above content */
+      #toast-container {
+        top: max(64px, calc(env(safe-area-inset-top, 10px) + 54px));
+        width: calc(100% - 32px);
+        max-width: 340px;
+      }
+    }
+
+    /* Compact Android phones (<= 700px height, e.g., 360x680) */
+    @media (max-width: 899px) and (max-height: 710px) {
+      #detail-cover-card {
+        width: clamp(134px, 24dvh, 180px);
+        height: clamp(134px, 24dvh, 180px);
+      }
+      .detail-peek-img {
+        width: 64px;
+        top: -15px;
+        left: -14px;
+      }
+      .detail-play-btn {
+        width: 52px;
+        height: 52px;
+      }
+      .detail-ctrl-btn {
+        width: 38px;
+        height: 38px;
+      }
+      #detail-cinnamoroll-container {
+        min-height: 56px;
+        max-height: 78px;
+      }
+      #cinnamoroll-active-frame {
+        height: 62px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -2482,8 +3065,8 @@
             <span id="topbar-title" class="topbar-title">Inicio</span>
             <div id="topbar-search-box" class="topbar-search-wrap hidden">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16" y2="16"></line></svg>
-              <input id="main-search-input" type="text" placeholder="Buscar canciones o artistas..." autocomplete="off">
-              <button id="btn-clear-search" class="topbar-clear-btn" title="Limpiar búsqueda">✕</button>
+              <input id="main-search-input" type="search" placeholder="Buscar canciones o artistas..." autocomplete="off" enterkeyhint="search" inputmode="search" autocapitalize="none" autocorrect="off" spellcheck="false">
+              <button id="btn-clear-search" class="topbar-clear-btn" title="Limpiar búsqueda" aria-label="Limpiar búsqueda">✕</button>
             </div>
           </div>
 
@@ -2497,15 +3080,33 @@
 
         <!-- 1. INICIO -->
         <section id="screen-home" class="view-section">
+          <div id="android-install-banner" class="android-install-banner hidden">
+            <div class="install-banner-left">
+              <img src="assets/icon-192.png?v=2" alt="App">
+              <div>
+                <p class="install-banner-title">Instalar en Android</p>
+                <p class="install-banner-sub">Acceso rápido y pantalla completa</p>
+              </div>
+            </div>
+            <div class="install-banner-actions">
+              <button id="btn-install-pwa-mobile" class="lib-mini-btn primary" type="button">Instalar</button>
+              <button id="btn-dismiss-install" class="topbar-clear-btn" type="button" aria-label="Cerrar">✕</button>
+            </div>
+          </div>
+
           <div class="hero-banner">
             <div class="hero-copy">
               <span class="hero-eyebrow">Tu música, siempre contigo</span>
-              <h1 class="hero-title" id="home-greeting">Buenas noches ☁</h1>
+              <h1 class="hero-title" id="home-greeting">Buenas noches</h1>
               <p class="hero-desc">Reproduce tu colección en alta calidad, descubre canciones nuevas y llévalas contigo sin complicaciones.</p>
               <div class="hero-actions">
                 <button id="hero-btn-play" class="btn-primary">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
-                  Escuchar ahora
+                  Escuchar
+                </button>
+                <button id="hero-btn-shuffle" class="btn-secondary" type="button">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
+                  Aleatorio
                 </button>
                 <button id="hero-btn-open-detail" class="btn-secondary">
                   Ver a Cinnamoroll
@@ -2572,6 +3173,20 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
               Actualizar
             </button>
+          </div>
+
+          <div id="library-action-bar" class="lib-action-bar hidden">
+            <span id="lib-action-meta" class="lib-action-meta">0 canciones</span>
+            <div class="lib-action-btns">
+              <button id="btn-lib-shuffle" class="lib-mini-btn" type="button">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
+                Aleatorio
+              </button>
+              <button id="btn-lib-play-all" class="lib-mini-btn primary" type="button">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+                Reproducir
+              </button>
+            </div>
           </div>
 
           <div id="active-download-card" class="active-dl-card hidden">
@@ -2681,24 +3296,23 @@
 
   <!-- ==================== DETAIL / NOW PLAYING OVERLAY ==================== -->
   <div id="modal-song-detail" class="hidden" role="dialog" aria-modal="true" aria-label="Reproduciendo ahora">
+    <div id="detail-ambient-bg" aria-hidden="true"></div>
     <div class="detail-inner">
       <div class="sheet-grabber" aria-hidden="true"></div>
       <div class="detail-header">
         <div class="detail-header-left">
-          <button id="btn-close-song-detail" class="circle-glass-btn" title="Volver">
+          <button id="btn-close-song-detail" class="circle-glass-btn" title="Volver" aria-label="Cerrar reproductor">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
           </button>
         </div>
         <div class="detail-header-center">
-          <span>☆</span>
-          <span>Detalles</span>
-          <span>☆</span>
+          <span>Reproduciendo</span>
         </div>
         <div class="detail-header-right">
-          <button id="btn-detail-favorite" class="circle-glass-btn" title="Guardar en Favoritos">
+          <button id="btn-detail-favorite" class="circle-glass-btn" title="Guardar en Favoritos" aria-label="Favorito">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
           </button>
-          <button id="detail-btn-download-full" class="circle-glass-btn" title="Descargar canción (.m4a)">
+          <button id="detail-btn-download-full" class="circle-glass-btn" title="Descargar canción (.m4a)" aria-label="Descargar">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="4.5" x2="12" y2="15"></line><polyline points="7.5 10.5 12 15 16.5 10.5"></polyline><path d="M5 16.5v1.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1.5"></path></svg>
           </button>
         </div>
@@ -2727,25 +3341,28 @@
       </div>
 
       <div class="detail-controls">
-        <button id="detail-btn-shuffle" class="detail-ctrl-btn" title="Aleatorio">
+        <button id="detail-btn-shuffle" class="detail-ctrl-btn" title="Aleatorio" aria-label="Aleatorio">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
         </button>
-        <button id="detail-btn-prev" class="detail-ctrl-btn" title="Anterior">
+        <button id="detail-btn-prev" class="detail-ctrl-btn" title="Anterior" aria-label="Anterior">
           <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4 19 20"></polygon><rect x="4.5" y="4.5" width="2.8" height="15" rx="1"></rect></svg>
         </button>
-        <button id="detail-btn-play-mini" class="detail-play-btn" title="Reproducir / Pausar">
+        <button id="detail-btn-play-mini" class="detail-play-btn" title="Reproducir / Pausar" aria-label="Reproducir o pausar">
           <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
         </button>
-        <button id="detail-btn-next" class="detail-ctrl-btn" title="Siguiente">
+        <button id="detail-btn-next" class="detail-ctrl-btn" title="Siguiente" aria-label="Siguiente">
           <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"></polygon><rect x="16.7" y="4.5" width="2.8" height="15" rx="1"></rect></svg>
         </button>
-        <button id="detail-btn-repeat" class="detail-ctrl-btn" title="Repetir">
+        <button id="detail-btn-repeat" class="detail-ctrl-btn" title="Repetir" aria-label="Repetir">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
         </button>
       </div>
 
       <div class="detail-next-box">
-        <div class="detail-next-label">⭐ Próxima canción</div>
+        <div class="detail-next-label">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+          <span>A continuación</span>
+        </div>
         <div id="detail-next-card" title="Reproducir próxima canción">
           <img id="detail-next-cover" src="logos/Amor_De_Verano_Vacación_Adanowsky.jpg" alt="Next">
           <div class="detail-next-meta">
@@ -4406,9 +5023,9 @@
       const h = new Date().getHours();
       const el = document.getElementById('home-greeting');
       if (!el) return;
-      if (h < 12) el.textContent = 'Buenos días ☁';
-      else if (h < 19) el.textContent = 'Buenas tardes ☁';
-      else el.textContent = 'Buenas noches ☁';
+      if (h < 12) el.textContent = 'Buenos días';
+      else if (h < 19) el.textContent = 'Buenas tardes';
+      else el.textContent = 'Buenas noches';
     })();
 
     // Glassmorphism scroll state
@@ -4538,7 +5155,54 @@
     // ============================================================
     // NAVIGATION (HOME, SEARCH, LIBRARY)
     // ============================================================
-    function switchTab(targetTab) {
+    function haptic(ms = 10) {
+      try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {}
+    }
+
+    function setThemeColor(hex) {
+      const m = document.getElementById('meta-theme-color');
+      if (m) m.setAttribute('content', hex);
+    }
+
+    let detailCloseTimer = null;
+    function openDetailModal(pushHistory = true) {
+      if (detailCloseTimer) { clearTimeout(detailCloseTimer); detailCloseTimer = null; }
+      modalSongDetail.classList.remove('hidden', 'is-closing', 'is-dragging');
+      modalSongDetail.style.transform = '';
+      modalSongDetail.style.opacity = '';
+      setThemeColor('#d8eaff');
+      haptic(8);
+      if (pushHistory) {
+        try {
+          if (!history.state || !history.state.detailOpen) {
+            history.pushState({ tab: currentNavTab, detailOpen: true }, '');
+          }
+        } catch (e) {}
+      }
+    }
+
+    function closeDetailModal(fromPopState = false) {
+      if (modalSongDetail.classList.contains('hidden')) return;
+      modalSongDetail.classList.remove('is-dragging');
+      modalSongDetail.classList.add('is-closing');
+      modalSongDetail.style.transform = '';
+      modalSongDetail.style.opacity = '';
+      setThemeColor('#eef5fe');
+      if (detailCloseTimer) clearTimeout(detailCloseTimer);
+      detailCloseTimer = setTimeout(() => {
+        modalSongDetail.classList.add('hidden');
+        modalSongDetail.classList.remove('is-closing');
+        detailCloseTimer = null;
+      }, 240);
+      if (!fromPopState) {
+        try {
+          if (history.state && history.state.detailOpen) history.back();
+        } catch (e) {}
+      }
+    }
+
+    function switchTab(targetTab, fromPopState = false) {
+      const prevTab = currentNavTab;
       currentNavTab = targetTab;
       Object.keys(views).forEach(key => {
         views[key].classList.toggle('hidden', key !== targetTab);
@@ -4551,11 +5215,12 @@
       if (targetTab === 'search') {
         topbarTitle.classList.add('hidden');
         topbarSearchBox.classList.remove('hidden');
-        setTimeout(() => mainSearchInput.focus(), 60);
+        setTimeout(() => mainSearchInput.focus(), 80);
       } else {
         topbarSearchBox.classList.add('hidden');
         topbarTitle.classList.remove('hidden');
         topbarTitle.textContent = targetTab === 'library' ? 'Tu biblioteca' : 'Inicio';
+        if (document.activeElement === mainSearchInput) mainSearchInput.blur();
       }
 
       document.querySelectorAll('[data-lib-shortcut]').forEach(btn => {
@@ -4570,7 +5235,23 @@
       } else if (targetTab === 'home') {
         renderHomeCards(false);
       }
+
+      if (prevTab !== targetTab) haptic(6);
+      if (!fromPopState && prevTab !== targetTab) {
+        try {
+          history.pushState({ tab: targetTab, detailOpen: false }, '');
+        } catch (e) {}
+      }
     }
+
+    window.addEventListener('popstate', (e) => {
+      if (!modalSongDetail.classList.contains('hidden')) {
+        closeDetailModal(true);
+        return;
+      }
+      const nextTab = (e.state && e.state.tab) ? e.state.tab : 'home';
+      if (nextTab !== currentNavTab) switchTab(nextTab, true);
+    });
 
     document.querySelectorAll('[data-nav]').forEach(btn => {
       btn.addEventListener('click', () => switchTab(btn.getAttribute('data-nav')));
@@ -4585,11 +5266,25 @@
     });
 
     document.getElementById('hero-btn-play').addEventListener('click', () => {
+      haptic(10);
       currentTracksList = [...PLAYLIST_SONGS];
       loadAndPlayTrack(currentTrack || PLAYLIST_SONGS[0]);
     });
+    const heroBtnShuffle = document.getElementById('hero-btn-shuffle');
+    if (heroBtnShuffle) {
+      heroBtnShuffle.addEventListener('click', () => {
+        haptic(12);
+        isShuffle = true;
+        currentTracksList = [...PLAYLIST_SONGS];
+        const randIdx = Math.floor(Math.random() * currentTracksList.length);
+        currentTrackIndex = randIdx;
+        syncControlModesUI();
+        loadAndPlayTrack(currentTracksList[randIdx]);
+        showToast('Modo aleatorio activado');
+      });
+    }
     document.getElementById('hero-btn-open-detail').addEventListener('click', () => {
-      modalSongDetail.classList.remove('hidden');
+      openDetailModal();
     });
     document.getElementById('home-promo-banner').addEventListener('click', () => {
       currentTracksList = [...PLAYLIST_SONGS];
@@ -4828,6 +5523,67 @@
       }
     });
 
+    function syncAmbientCover(track) {
+      const bg = document.getElementById('detail-ambient-bg');
+      if (!bg || !track) return;
+      const src = track.cover || track.fallback || '';
+      if (src) {
+        const safeUrl = src.startsWith('http') || src.startsWith('logos/') || src.startsWith('assets/') ? src : encodeURI(src);
+        bg.style.backgroundImage = `url("${safeUrl.replace(/"/g, '%22')}")`;
+      }
+    }
+
+    function syncActiveTrackRows() {
+      document.querySelectorAll('.track-row').forEach(row => {
+        const isAct = row.dataset.trackKey && currentTrack && row.dataset.trackKey === makeClientStreamKey(currentTrack);
+        row.classList.toggle('active', Boolean(isAct));
+        const wrap = row.querySelector('.track-cover-wrap');
+        if (!wrap) return;
+        let eq = wrap.querySelector('.eq-bars');
+        if (isAct) {
+          if (!eq) {
+            eq = document.createElement('div');
+            eq.className = 'eq-bars';
+            eq.innerHTML = '<span></span><span></span><span></span>';
+            wrap.appendChild(eq);
+          }
+          eq.classList.toggle('paused', !isPlaying);
+        } else if (eq) {
+          eq.remove();
+        }
+      });
+    }
+
+    function updateMediaSession(track) {
+      if (!('mediaSession' in navigator) || !track) return;
+      try {
+        const rawArt = track.cover || track.fallback || 'assets/icon-512.png';
+        const artUrl = rawArt.startsWith('http') ? rawArt : new URL(rawArt, window.location.origin).href;
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: track.title || 'Canción',
+          artist: track.artist || 'Cinnamoroll Music',
+          album: track.album || 'Cinnamoroll Music',
+          artwork: [
+            { src: artUrl, sizes: '192x192', type: 'image/jpeg' },
+            { src: artUrl, sizes: '512x512', type: 'image/jpeg' }
+          ]
+        });
+        navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+      } catch (e) {}
+    }
+
+    function updateMediaSessionPosition() {
+      if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
+      if (!audio.duration || isNaN(audio.duration) || !isFinite(audio.duration)) return;
+      try {
+        navigator.mediaSession.setPositionState({
+          duration: audio.duration,
+          playbackRate: audio.playbackRate || 1,
+          position: Math.min(audio.duration, Math.max(0, audio.currentTime || 0))
+        });
+      } catch (e) {}
+    }
+
     function updatePlayerUI(track) {
       currentTrack = track;
       const idxInList = currentTracksList.findIndex(t => isSameTrack(t, track));
@@ -4838,6 +5594,7 @@
       miniArtist.textContent = track.artist;
 
       setImgSrc(detailCoverImg, track.cover, track.fallback || track.cover);
+      syncAmbientCover(track);
       detailTitle.textContent = track.title;
       detailArtist.textContent = track.artist;
       const formattedAlbum = (track.album || 'Single').replace(' - Single', ' · Single');
@@ -4856,6 +5613,8 @@
 
       syncControlModesUI();
       updateNextSongCard();
+      syncActiveTrackRows();
+      updateMediaSession(track);
     }
 
     function togglePlayPause() {
@@ -5158,33 +5917,36 @@
     barScrubber.addEventListener('input', handleSeek);
 
     // Player Bar Events
-    miniBtnPlay.addEventListener('click', (e) => { e.stopPropagation(); togglePlayPause(); });
-    miniBtnNext.addEventListener('click', (e) => { e.stopPropagation(); playNext(); });
-    barBtnPrev.addEventListener('click', playPrev);
+    miniBtnPlay.addEventListener('click', (e) => { e.stopPropagation(); haptic(10); togglePlayPause(); });
+    miniBtnNext.addEventListener('click', (e) => { e.stopPropagation(); haptic(10); playNext(); });
+    barBtnPrev.addEventListener('click', () => { haptic(10); playPrev(); });
     barBtnShuffle.addEventListener('click', toggleShuffle);
     barBtnRepeat.addEventListener('click', toggleRepeat);
-    barBtnFavorite.addEventListener('click', () => toggleFavorite(currentTrack));
+    barBtnFavorite.addEventListener('click', () => { haptic(12); toggleFavorite(currentTrack); });
     barBtnDownload.addEventListener('click', () => downloadFull(currentTrack));
-    barBtnExpand.addEventListener('click', () => modalSongDetail.classList.remove('hidden'));
-    miniTrackInfo.addEventListener('click', () => modalSongDetail.classList.remove('hidden'));
+    barBtnExpand.addEventListener('click', () => openDetailModal());
+    miniTrackInfo.addEventListener('click', () => openDetailModal());
 
     // Detail Modal Events
-    detailBtnPlayMini.addEventListener('click', togglePlayPause);
-    detailBtnPrev.addEventListener('click', playPrev);
-    detailBtnNext.addEventListener('click', playNext);
-    detailBtnShuffle.addEventListener('click', toggleShuffle);
-    detailBtnRepeat.addEventListener('click', toggleRepeat);
-    detailBtnFavorite.addEventListener('click', () => toggleFavorite(currentTrack));
+    detailBtnPlayMini.addEventListener('click', () => { haptic(10); togglePlayPause(); });
+    detailBtnPrev.addEventListener('click', () => { haptic(10); playPrev(); });
+    detailBtnNext.addEventListener('click', () => { haptic(10); playNext(); });
+    detailBtnShuffle.addEventListener('click', () => { haptic(8); toggleShuffle(); });
+    detailBtnRepeat.addEventListener('click', () => { haptic(8); toggleRepeat(); });
+    detailBtnFavorite.addEventListener('click', () => { haptic(12); toggleFavorite(currentTrack); });
     detailBtnDownloadFull.addEventListener('click', () => downloadFull(currentTrack));
-    detailNextCard.addEventListener('click', playNext);
-    btnCloseSongDetail.addEventListener('click', () => modalSongDetail.classList.add('hidden'));
-    document.getElementById('detail-cover-card').addEventListener('click', togglePlayPause);
+    detailNextCard.addEventListener('click', () => { haptic(10); playNext(); });
+    btnCloseSongDetail.addEventListener('click', () => closeDetailModal());
+    document.getElementById('detail-cover-card').addEventListener('click', () => { haptic(10); togglePlayPause(); });
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !modalSongDetail.classList.contains('hidden')) {
-        modalSongDetail.classList.add('hidden');
+        closeDetailModal();
       }
     });
+
+    // Update Android lockscreen seek position cleanly
+    audio.addEventListener('timeupdate', updateMediaSessionPosition);
 
     // ============================================================
     // FAVORITES (with soft pastel toast)
@@ -5390,10 +6152,15 @@
         : (isFastTrack ? '<span class="track-badge fast" title="Carga rápida">⚡</span>' : '');
       const row = document.createElement('div');
       row.className = `track-row${isActive ? ' active' : ''}`;
+      row.dataset.trackKey = makeClientStreamKey(item);
+      const eqHtml = isActive ? `<div class="eq-bars${isPlaying ? '' : ' paused'}"><span></span><span></span><span></span></div>` : '';
       row.innerHTML = `
         <span class="track-index">${idx + 1}</span>
         <div class="track-main" title="Reproducir">
-          <img src="${escapeHtml(item.cover)}" alt="${escapeHtml(item.title)}" class="track-cover" onerror="this.onerror=null;this.src='${escapeHtml(item.fallback || item.cover || 'logos/Fix_You.jpg')}'">
+          <div class="track-cover-wrap">
+            <img src="${escapeHtml(item.cover)}" alt="${escapeHtml(item.title)}" class="track-cover" loading="lazy" onerror="this.onerror=null;this.src='${escapeHtml(item.fallback || item.cover || 'logos/Fix_You.jpg')}'">
+            ${eqHtml}
+          </div>
           <div class="track-text">
             <div class="track-title-row">
               <h5 class="track-title">${escapeHtml(item.title)}</h5>
@@ -5481,6 +6248,20 @@
       });
     }
 
+    let currentLibListRef = PLAYLIST_SONGS;
+    function setLibraryActionBar(list) {
+      const bar = document.getElementById('library-action-bar');
+      const meta = document.getElementById('lib-action-meta');
+      if (!bar || !meta) return;
+      if (!list || list.length === 0) {
+        bar.classList.add('hidden');
+        return;
+      }
+      currentLibListRef = list;
+      meta.textContent = `${list.length} ${list.length === 1 ? 'canción' : 'canciones'}`;
+      bar.classList.remove('hidden');
+    }
+
     function renderLibraryView(tab = 'playlist') {
       currentLibTab = tab;
       syncLibraryTabPills();
@@ -5488,13 +6269,14 @@
       container.innerHTML = '';
 
       if (tab === 'en_proceso') {
+        setLibraryActionBar([]);
         const card = document.getElementById('active-download-card');
         if (card.classList.contains('hidden')) {
           container.innerHTML = `
             <div class="empty-state">
-              <div class="empty-state-emoji">📥</div>
+              <div class="empty-state-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></div>
               <h5 class="empty-state-title">No hay descargas activas</h5>
-              <p class="empty-state-desc">Busca cualquier canción y pulsa el icono de descarga para guardarla en tu biblioteca.</p>
+              <p class="empty-state-desc">Busca cualquier canción y toca el botón de descarga para guardarla aquí.</p>
             </div>
           `;
         }
@@ -5502,12 +6284,13 @@
       }
 
       if (tab === 'favorites') {
+        setLibraryActionBar(favorites);
         if (favorites.length === 0) {
           container.innerHTML = `
             <div class="empty-state">
-              <div class="empty-state-emoji">💗</div>
+              <div class="empty-state-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg></div>
               <h5 class="empty-state-title">Aún no tienes favoritos</h5>
-              <p class="empty-state-desc">Toca el corazón en cualquier canción para guardarla aquí.</p>
+              <p class="empty-state-desc">Toca el corazón en cualquier canción para tenerla siempre a mano.</p>
             </div>
           `;
           return;
@@ -5518,12 +6301,13 @@
 
       if (tab === 'downloads') {
         const combined = getCombinedDownloads();
+        setLibraryActionBar(combined);
         if (combined.length === 0) {
           container.innerHTML = `
             <div class="empty-state">
-              <div class="empty-state-emoji">☁</div>
+              <div class="empty-state-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg></div>
               <h5 class="empty-state-title">Sin descargas todavía</h5>
-              <p class="empty-state-desc">Las canciones descargadas en el servidor aparecerán aquí.</p>
+              <p class="empty-state-desc">Las canciones guardadas en el servidor aparecerán aquí.</p>
             </div>
           `;
           return;
@@ -5533,7 +6317,33 @@
       }
 
       // Default: 'playlist'
+      setLibraryActionBar(PLAYLIST_SONGS);
       PLAYLIST_SONGS.forEach((item, idx) => container.appendChild(createTrackRow(item, idx, PLAYLIST_SONGS, false)));
+    }
+
+    const btnLibPlayAll = document.getElementById('btn-lib-play-all');
+    const btnLibShuffle = document.getElementById('btn-lib-shuffle');
+    if (btnLibPlayAll) {
+      btnLibPlayAll.addEventListener('click', () => {
+        if (!currentLibListRef || !currentLibListRef.length) return;
+        haptic(10);
+        currentTracksList = [...currentLibListRef];
+        currentTrackIndex = 0;
+        loadAndPlayTrack(currentTracksList[0]);
+      });
+    }
+    if (btnLibShuffle) {
+      btnLibShuffle.addEventListener('click', () => {
+        if (!currentLibListRef || !currentLibListRef.length) return;
+        haptic(12);
+        isShuffle = true;
+        currentTracksList = [...currentLibListRef];
+        const idx = Math.floor(Math.random() * currentTracksList.length);
+        currentTrackIndex = idx;
+        syncControlModesUI();
+        loadAndPlayTrack(currentTracksList[idx]);
+        showToast('Modo aleatorio activado');
+      });
     }
 
     document.querySelectorAll('.lib-tab-pill').forEach(pill => {
@@ -5752,7 +6562,7 @@
       if (!songs || songs.length === 0) {
         container.innerHTML = `
           <div class="empty-state">
-            <div class="empty-state-emoji">🔍</div>
+            <div class="empty-state-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16" y2="16"></line></svg></div>
             <h5 class="empty-state-title">Sin resultados</h5>
             <p class="empty-state-desc">Prueba buscando otro título, artista o álbum.</p>
           </div>
@@ -6041,31 +6851,169 @@
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=18').then(reg => reg.update()).catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=19').then(reg => reg.update()).catch(() => {});
       });
       navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload());
     }
 
     let deferredInstallPrompt = null;
     const btnInstallPwa = document.getElementById('btn-install-pwa');
+    const androidInstallBanner = document.getElementById('android-install-banner');
+    const btnInstallPwaMobile = document.getElementById('btn-install-pwa-mobile');
+    const btnDismissInstall = document.getElementById('btn-dismiss-install');
+    let installBannerDismissed = sessionStorage.getItem('cinna_install_dismissed') === '1';
+
+    async function promptPwaInstall() {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      if (choice && choice.outcome === 'accepted') {
+        if (btnInstallPwa) btnInstallPwa.classList.add('hidden');
+        if (androidInstallBanner) androidInstallBanner.classList.add('hidden');
+      }
+      deferredInstallPrompt = null;
+    }
+
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       deferredInstallPrompt = e;
       if (btnInstallPwa) btnInstallPwa.classList.remove('hidden');
+      if (androidInstallBanner && !installBannerDismissed) androidInstallBanner.classList.remove('hidden');
     });
-    if (btnInstallPwa) {
-      btnInstallPwa.addEventListener('click', async () => {
-        if (!deferredInstallPrompt) return;
-        deferredInstallPrompt.prompt();
-        const choice = await deferredInstallPrompt.userChoice;
-        if (choice && choice.outcome === 'accepted') btnInstallPwa.classList.add('hidden');
-        deferredInstallPrompt = null;
+    if (btnInstallPwa) btnInstallPwa.addEventListener('click', promptPwaInstall);
+    if (btnInstallPwaMobile) btnInstallPwaMobile.addEventListener('click', promptPwaInstall);
+    if (btnDismissInstall) {
+      btnDismissInstall.addEventListener('click', () => {
+        installBannerDismissed = true;
+        sessionStorage.setItem('cinna_install_dismissed', '1');
+        if (androidInstallBanner) androidInstallBanner.classList.add('hidden');
       });
     }
     window.addEventListener('appinstalled', () => {
       deferredInstallPrompt = null;
       if (btnInstallPwa) btnInstallPwa.classList.add('hidden');
+      if (androidInstallBanner) androidInstallBanner.classList.add('hidden');
     });
+
+    // ============================================================
+    // ANDROID NATIVE FEATURES: MEDIASESSION, KEYBOARD, GESTURES
+    // ============================================================
+    if ('mediaSession' in navigator) {
+      const bindMS = (action, handler) => {
+        try { navigator.mediaSession.setActionHandler(action, handler); } catch (e) {}
+      };
+      bindMS('play', () => {
+        if (audio.src) audio.play().then(() => { isPlaying = true; updatePlayerUI(currentTrack); }).catch(() => {});
+        else loadAndPlayTrack(currentTrack);
+      });
+      bindMS('pause', () => { audio.pause(); isPlaying = false; updatePlayerUI(currentTrack); });
+      bindMS('previoustrack', playPrev);
+      bindMS('nexttrack', playNext);
+      bindMS('seekbackward', (d) => {
+        const off = (d && d.seekOffset) || 10;
+        if (audio.duration) audio.currentTime = Math.max(0, audio.currentTime - off);
+      });
+      bindMS('seekforward', (d) => {
+        const off = (d && d.seekOffset) || 10;
+        if (audio.duration) audio.currentTime = Math.min(audio.duration, audio.currentTime + off);
+      });
+      bindMS('seekto', (d) => {
+        if (d && typeof d.seekTime === 'number' && audio.duration) audio.currentTime = Math.min(audio.duration, Math.max(0, d.seekTime));
+      });
+    }
+
+    // Hide mini-player & bottom nav smoothly while Android keyboard is open in Search
+    (function setupAndroidKeyboardWatcher() {
+      const isMobile = () => window.innerWidth < 900;
+      let baseHeight = window.innerHeight;
+      const updateKb = () => {
+        if (!isMobile()) { document.body.classList.remove('keyboard-open'); return; }
+        const focusedInput = document.activeElement === mainSearchInput;
+        const vv = window.visualViewport;
+        const shrink = vv ? (baseHeight - vv.height > 150) : false;
+        document.body.classList.toggle('keyboard-open', focusedInput || shrink);
+      };
+      window.addEventListener('orientationchange', () => { setTimeout(() => { baseHeight = window.innerHeight; updateKb(); }, 250); });
+      mainSearchInput.addEventListener('focus', updateKb);
+      mainSearchInput.addEventListener('blur', () => setTimeout(updateKb, 120));
+      if (window.visualViewport) window.visualViewport.addEventListener('resize', updateKb);
+    })();
+
+    // Mini-player gestures: swipe UP to expand, swipe LEFT/RIGHT to skip
+    (function setupMiniPlayerGestures() {
+      const bar = document.getElementById('player-bar');
+      if (!bar) return;
+      let sx = 0, sy = 0, st = 0;
+      bar.addEventListener('touchstart', (e) => {
+        if (!e.touches || !e.touches.length) return;
+        sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now();
+      }, { passive: true });
+      bar.addEventListener('touchend', (e) => {
+        if (!st || !e.changedTouches || !e.changedTouches.length) return;
+        const dx = e.changedTouches[0].clientX - sx;
+        const dy = e.changedTouches[0].clientY - sy;
+        const dt = Date.now() - st;
+        st = 0;
+        if (dt > 550) return;
+        if (dy < -36 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+          openDetailModal();
+        } else if (Math.abs(dx) > 54 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          haptic(10);
+          if (dx < 0) playNext(); else playPrev();
+        }
+      }, { passive: true });
+    })();
+
+    // Now Playing sheet gestures: swipe DOWN anywhere (outside scrubber/Cinnamoroll) to dismiss
+    (function setupDetailSheetGestures() {
+      let sx = 0, sy = 0, dragging = false, active = false;
+      modalSongDetail.addEventListener('touchstart', (e) => {
+        if (!e.touches || e.touches.length !== 1) return;
+        if (e.target.closest('input[type="range"], #detail-cinnamoroll-container, button')) return;
+        sx = e.touches[0].clientX;
+        sy = e.touches[0].clientY;
+        dragging = false;
+        active = true;
+      }, { passive: true });
+      modalSongDetail.addEventListener('touchmove', (e) => {
+        if (!active || !e.touches || e.touches.length !== 1) return;
+        const dx = e.touches[0].clientX - sx;
+        const dy = e.touches[0].clientY - sy;
+        if (dy > 14 && Math.abs(dy) > Math.abs(dx) * 1.25) {
+          dragging = true;
+          modalSongDetail.classList.add('is-dragging');
+          const offset = Math.max(0, dy);
+          modalSongDetail.style.transform = `translateY(${offset}px)`;
+          modalSongDetail.style.opacity = String(Math.max(0.45, 1 - offset / 520));
+        }
+      }, { passive: true });
+      modalSongDetail.addEventListener('touchend', (e) => {
+        if (!active) return;
+        active = false;
+        const t = e.changedTouches && e.changedTouches[0];
+        const dy = t ? (t.clientY - sy) : 0;
+        const dx = t ? (t.clientX - sx) : 0;
+        if (dragging) {
+          dragging = false;
+          if (dy > 105) {
+            closeDetailModal();
+          } else {
+            modalSongDetail.classList.remove('is-dragging');
+            modalSongDetail.style.transform = '';
+            modalSongDetail.style.opacity = '';
+          }
+          return;
+        }
+        // Horizontal swipe on album cover to skip tracks
+        if (e.target.closest('#detail-cover-card') && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+          haptic(10);
+          if (dx < 0) playNext(); else playPrev();
+        }
+      }, { passive: true });
+    })();
+
+    // Seed initial history state so Android Back button behaves natively
+    try { history.replaceState({ tab: 'home', detailOpen: false }, ''); } catch (e) {}
 
     // ============================================================
     // CINNAMOROLL INTERACTIVO — OPTIMIZED EXTERNAL ASSETS
