@@ -1,8 +1,8 @@
-const CACHE_NAME = 'cinnamoroll-music-v19';
+const CACHE_NAME = 'cinnamoroll-music-v20';
 const PRECACHE_ASSETS = [
-  '/manifest.json?v=19',
-  '/assets/icon-192.png?v=19',
-  '/assets/icon-512.png?v=19'
+  '/manifest.json?v=20',
+  '/assets/icon-192.png?v=20',
+  '/assets/icon-512.png?v=20'
 ];
 
 self.addEventListener('install', (event) => {
